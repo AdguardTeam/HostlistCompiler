@@ -463,6 +463,7 @@ Here is the list of modifiers that will be removed:
 
 - `$third-party` and `$3p` modifiers
 - `$document` and `$doc` modifiers
+- `$frame` and `$subdocument` modifiers
 - `$all` modifier
 - `$popup` modifier
 - `$network` modifier

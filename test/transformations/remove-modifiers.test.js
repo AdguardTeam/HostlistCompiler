@@ -1,4 +1,5 @@
 const removeModifiers = require('../../src/transformations/remove-modifiers');
+const { transform } = require('../../src/transformations/transform');
 
 describe('Remove modifiers', () => {
     it('simple test', () => {
@@ -30,5 +31,35 @@ describe('Remove modifiers', () => {
         ];
 
         expect(removeModifiers(actual)).toStrictEqual(expected);
+    });
+
+    it('removes $frame and $subdocument modifiers', () => {
+        const actual = [
+            '||wetching.ru^$doc,frame',
+            '||ads1.google.*.com^$doc,frame',
+            '||example.org^$frame',
+            '||example.org^$doc,frame,important',
+            '||example.org^$subdocument',
+            '||example.org^$subdocument,important',
+        ];
+
+        const expected = [
+            '||wetching.ru^',
+            '||ads1.google.*.com^',
+            '||example.org^',
+            '||example.org^$important',
+            '||example.org^',
+            '||example.org^$important',
+        ];
+
+        expect(removeModifiers(actual)).toStrictEqual(expected);
+    });
+
+    it('keeps the domain after RemoveModifiers and Validate', async () => {
+        const actual = ['||wetching.ru^$doc,frame'];
+
+        const result = await transform(actual, {}, ['RemoveModifiers', 'Validate']);
+
+        expect(result).toStrictEqual(['||wetching.ru^']);
     });
 });
