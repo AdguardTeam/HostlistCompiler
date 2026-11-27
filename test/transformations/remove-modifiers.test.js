@@ -41,11 +41,15 @@ describe('Remove modifiers', () => {
             '||example.org^$doc,frame,important',
             '||example.org^$subdocument',
             '||example.org^$subdocument,important',
+            '||example.org^$frame,doc',
+            '||example.org^$frame,doc,important',
         ];
 
         const expected = [
             '||wetching.ru^',
             '||ads1.google.*.com^',
+            '||example.org^',
+            '||example.org^$important',
             '||example.org^',
             '||example.org^$important',
             '||example.org^',
