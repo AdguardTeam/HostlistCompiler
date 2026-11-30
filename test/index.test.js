@@ -645,4 +645,55 @@ describe('Hostlist compiler', () => {
 
         scope.done();
     });
+
+    it('writes the "Last modified" header in UTC ISO 8601', async () => {
+        // The suite runs under Europe/Berlin (see
+        // test/helpers/global-setup.js), so a header formatted from the local
+        // wall-clock time does not match this UTC value.
+        jest.useFakeTimers({
+            now: new Date('2026-11-24T14:33:33.603Z'),
+            doNotFake: [
+                'hrtime',
+                'nextTick',
+                'performance',
+                'queueMicrotask',
+                'setImmediate',
+                'clearImmediate',
+                'setInterval',
+                'clearInterval',
+                'setTimeout',
+                'clearTimeout',
+            ],
+        });
+
+        try {
+            // The global setup puts the suite in a zone that differs from UTC
+            // at this instant. Without it, the assertion below would also pass
+            // for a local-time value on a UTC runner.
+            expect(new Date().getTimezoneOffset()).not.toBe(0);
+
+            const scope = mockHttp('https://example.org')
+                .get('/source.txt')
+                .reply(200, '||example.org', {
+                    'Content-Type': 'text/plain',
+                });
+
+            const configuration = {
+                name: 'Test filter',
+                sources: [
+                    {
+                        source: 'https://example.org/source.txt',
+                    },
+                ],
+            };
+
+            const list = await compile(configuration);
+
+            expect(list).toContain('! Last modified: 2026-11-24T14:33:33.603Z');
+
+            scope.done();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
 });
