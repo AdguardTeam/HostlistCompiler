@@ -21,6 +21,34 @@ rule1`.split(/\r?\n/);
         expect(filtered).toEqual(['rule3', 'rule1']);
     });
 
+    it('should keep rules named like Object.prototype properties', () => {
+        const prototypeNames = [
+            'constructor',
+            'toString',
+            '__proto__',
+            'valueOf',
+            'hasOwnProperty',
+            'isPrototypeOf',
+            'propertyIsEnumerable',
+            'toLocaleString',
+        ];
+
+        // eslint-disable-next-line no-restricted-syntax
+        for (const rule of prototypeNames) {
+            expect(deduplicate([rule])).toEqual([rule]);
+        }
+    });
+
+    it('should keep rules named like Object.prototype properties in one array', () => {
+        const rules = ['constructor', 'toString', 'example.org'];
+
+        expect(deduplicate(rules)).toEqual(rules);
+    });
+
+    it('should remove normal duplicates', () => {
+        expect(deduplicate(['example.org', 'example.org'])).toEqual(['example.org']);
+    });
+
     it('should remove comments preceding duplicates', () => {
         const rules = `! comment to remove
 
