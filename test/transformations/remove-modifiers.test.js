@@ -83,6 +83,20 @@ describe('Remove modifiers', () => {
         expect(removeModifiers(actual)).toStrictEqual(expected);
     });
 
+    it('keeps $frame and $subdocument in $badfilter rules', () => {
+        const actual = [
+            '||example.org^$document,subdocument,badfilter',
+            '||example.org^$doc,frame,badfilter',
+        ];
+
+        const expected = [
+            '||example.org^$subdocument,badfilter',
+            '||example.org^$frame,badfilter',
+        ];
+
+        expect(removeModifiers(actual)).toStrictEqual(expected);
+    });
+
     it('does not widen exception rules', () => {
         const actual = [
             '@@||example.org^$frame',
@@ -114,7 +128,7 @@ describe('Remove modifiers', () => {
         ]);
     });
 
-    it('drops frame-only, negated, and exception rules in Validate as before', async () => {
+    it('drops rules that keep $frame or $subdocument in Validate', async () => {
         const actual = [
             '||sina.com.tw^$subdocument',
             '||bongacams.com^$subdocument,third-party',
@@ -123,6 +137,8 @@ describe('Remove modifiers', () => {
             '||redirect-ads.com^$~subdocument,third-party',
             '@@||example.org^$frame',
             '@@||example.org^$doc,frame',
+            '||example.org^$document,subdocument,badfilter',
+            '||example.org^$doc,frame,badfilter',
         ];
 
         const result = await transform(actual, {}, ['RemoveModifiers', 'Validate']);

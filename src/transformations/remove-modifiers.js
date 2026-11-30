@@ -17,9 +17,9 @@ const DOCUMENT_MODIFIERS = ['all', 'document', 'doc'];
  * $document, $doc, $all, $third-party, $3p, $popup, $network.
  *
  * It also removes $frame and $subdocument, but only from blocking rules that
- * have $document, $doc or $all. A frame-only rule and an exception (`@@`)
- * rule keep $frame and $subdocument, so `Validate`, when enabled, removes the
- * rule as unsupported.
+ * have $document, $doc or $all. A frame-only rule, a $badfilter rule, and an
+ * exception (`@@`) rule keep $frame and $subdocument, so `Validate`, when
+ * enabled, removes the rule as unsupported.
  *
  * @param {Array<string>} rules - rules to transform
  * @returns {Array<string>} filtered rules
@@ -44,11 +44,16 @@ function removeModifiers(rules) {
         }
 
         // `frame` and `subdocument` limit a rule to subdocument contexts.
-        // Removing them widens the rule to the whole domain, so keep them
-        // unless the rule already applies to the document.
+        // Removing them widens the rule to the whole domain, so remove them
+        // only from a blocking rule that already applies to the document.
+        // An exception rule would become a whole-domain allow, and a
+        // `$badfilter` rule would cancel a wider rule. `Validate` removes the
+        // rule when `frame` or `subdocument` stays in it.
         const hasDocumentModifier = DOCUMENT_MODIFIERS.some(
             (name) => ruleUtils.findModifier(props, name),
         );
+        const hasBadfilterModifier = Boolean(ruleUtils.findModifier(props, 'badfilter'));
+        const canDropSubdocumentModifiers = hasDocumentModifier && !props.whitelist && !hasBadfilterModifier;
 
         let modified = false;
         modified = ruleUtils.removeModifier(props, 'third-party') || modified;
@@ -57,9 +62,7 @@ function removeModifiers(rules) {
         modified = ruleUtils.removeModifier(props, 'document') || modified;
         modified = ruleUtils.removeModifier(props, 'doc') || modified;
 
-        // Do not widen an exception rule to a whole-domain allow. `Validate`
-        // removes the rule when `frame` or `subdocument` stays in it.
-        if (hasDocumentModifier && !props.whitelist) {
+        if (canDropSubdocumentModifiers) {
             modified = ruleUtils.removeModifier(props, 'frame') || modified;
             modified = ruleUtils.removeModifier(props, 'subdocument') || modified;
         }
