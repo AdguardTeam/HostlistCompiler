@@ -70,6 +70,8 @@ describe('Remove modifiers', () => {
             '||example.org^$subdocument,important',
             '||example.org^$~frame,third-party',
             '||example.org^$~subdocument,third-party',
+            // A negated document modifier is not a document modifier.
+            '||example.org^$~doc,frame',
         ];
 
         const expected = [
@@ -78,6 +80,7 @@ describe('Remove modifiers', () => {
             '||example.org^$subdocument,important',
             '||example.org^$~frame',
             '||example.org^$~subdocument',
+            '||example.org^$~doc,frame',
         ];
 
         expect(removeModifiers(actual)).toStrictEqual(expected);
