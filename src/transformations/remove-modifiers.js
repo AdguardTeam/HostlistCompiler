@@ -58,9 +58,11 @@ function removeModifiers(rules) {
         let modified = false;
         modified = ruleUtils.removeModifier(props, 'third-party') || modified;
         modified = ruleUtils.removeModifier(props, '3p') || modified;
-        modified = ruleUtils.removeModifier(props, 'all') || modified;
-        modified = ruleUtils.removeModifier(props, 'document') || modified;
-        modified = ruleUtils.removeModifier(props, 'doc') || modified;
+
+        // eslint-disable-next-line no-restricted-syntax
+        for (const name of DOCUMENT_MODIFIERS) {
+            modified = ruleUtils.removeModifier(props, name) || modified;
+        }
 
         if (canDropSubdocumentModifiers) {
             modified = ruleUtils.removeModifier(props, 'frame') || modified;
