@@ -33,37 +33,100 @@ describe('Remove modifiers', () => {
         expect(removeModifiers(actual)).toStrictEqual(expected);
     });
 
-    it('removes $frame and $subdocument modifiers', () => {
+    it('removes $frame and $subdocument together with a document modifier', () => {
         const actual = [
             '||wetching.ru^$doc,frame',
             '||ads1.google.*.com^$doc,frame',
-            '||example.org^$frame',
+            '||example.org^$document,frame',
+            '||example.org^$all,subdocument',
+            '||example.org^$doc,frame,subdocument',
             '||example.org^$doc,frame,important',
-            '||example.org^$subdocument',
-            '||example.org^$subdocument,important',
+            '||example.org^$subdocument,important,doc',
             '||example.org^$frame,doc',
             '||example.org^$frame,doc,important',
+            '||example.org^$frame,subdocument,all',
         ];
 
         const expected = [
             '||wetching.ru^',
             '||ads1.google.*.com^',
             '||example.org^',
+            '||example.org^',
+            '||example.org^',
+            '||example.org^$important',
             '||example.org^$important',
             '||example.org^',
             '||example.org^$important',
             '||example.org^',
-            '||example.org^$important',
+        ];
+
+        expect(removeModifiers(actual)).toStrictEqual(expected);
+    });
+
+    it('keeps $frame and $subdocument without a document modifier', () => {
+        const actual = [
+            '||example.org^$frame',
+            '||example.org^$subdocument',
+            '||example.org^$subdocument,important',
+            '||example.org^$~frame,third-party',
+            '||example.org^$~subdocument,third-party',
+        ];
+
+        const expected = [
+            '||example.org^$frame',
+            '||example.org^$subdocument',
+            '||example.org^$subdocument,important',
+            '||example.org^$~frame',
+            '||example.org^$~subdocument',
+        ];
+
+        expect(removeModifiers(actual)).toStrictEqual(expected);
+    });
+
+    it('does not widen exception rules', () => {
+        const actual = [
+            '@@||example.org^$frame',
+            '@@||example.org^$doc,frame',
+            '@@||example.org^$document,subdocument',
+        ];
+
+        const expected = [
+            '@@||example.org^$frame',
+            // `doc` is already on the removal list; `frame` stays for Validate.
+            '@@||example.org^$frame',
+            '@@||example.org^$subdocument',
         ];
 
         expect(removeModifiers(actual)).toStrictEqual(expected);
     });
 
     it('keeps the domain after RemoveModifiers and Validate', async () => {
-        const actual = ['||wetching.ru^$doc,frame'];
+        const actual = [
+            '||wetching.ru^$doc,frame',
+            '||ads1.google.*.com^$doc,frame',
+        ];
 
         const result = await transform(actual, {}, ['RemoveModifiers', 'Validate']);
 
-        expect(result).toStrictEqual(['||wetching.ru^']);
+        expect(result).toStrictEqual([
+            '||wetching.ru^',
+            '||ads1.google.*.com^',
+        ]);
+    });
+
+    it('drops frame-only, negated, and exception rules in Validate as before', async () => {
+        const actual = [
+            '||sina.com.tw^$subdocument',
+            '||bongacams.com^$subdocument,third-party',
+            '@@||pass.1688.com^$subdocument',
+            '||exacttarget.com^$~subdocument,third-party',
+            '||redirect-ads.com^$~subdocument,third-party',
+            '@@||example.org^$frame',
+            '@@||example.org^$doc,frame',
+        ];
+
+        const result = await transform(actual, {}, ['RemoveModifiers', 'Validate']);
+
+        expect(result).toStrictEqual([]);
     });
 });
