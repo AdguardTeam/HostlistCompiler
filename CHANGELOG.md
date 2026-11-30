@@ -28,8 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `RemoveModifiers` transformation now removes `$frame` and
   `$subdocument` from a blocking rule that also has `$document`, `$doc`, or
   `$all`, so a rule such as `||example.org^$doc,frame` keeps its domain after
-  `Validate` runs. Frame-only rules and exception rules keep `$frame` and
-  `$subdocument`, so `Validate` still removes them. [#91]
+  `Validate` runs. [#91]
 - Validation transformations now keep the `[Adblock Plus 2.0]` format header
   instead of counting it as a rule with invalid characters and removing it.
   [#91]
