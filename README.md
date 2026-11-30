@@ -109,6 +109,10 @@ order described in the [Transformations](#transformations) section. To
 control the pipeline explicitly, use a [configuration file](#configuration)
 instead.
 
+The quick conversion does not read a configuration, so the `Title` of its
+compiled list header is always `Blocklist`. Use a configuration file with the
+`name` key to set a title; see [Compiled List Header](#compiled-list-header).
+
 ### Build a Configurable Blocklist from Multiple Sources
 
 Prepare the list configuration (read more about that
@@ -123,6 +127,51 @@ A configurable blocklist can also be built from a remote URL without a configura
 ```bash
 hostlist-compiler -i https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts -o output.txt
 ```
+
+### Compiled List Header
+
+The compiler writes this header to the start of every list:
+
+```text
+!
+! Title: List name
+! Description: List description
+! Version: 1.0.0.0
+! Homepage: https://example.org
+! License: GPLv3
+! Last modified: 2026-11-24T14:33:33.603Z
+!
+! Compiled by @adguard/hostlist-compiler v3.0.0
+!
+```
+
+`Title` always appears. `Description`, `Version`, `Homepage`, and `License` appear only when the matching
+[configuration](#configuration) key is set to a non-empty value.
+
+`Last modified` is the build time in UTC, in ISO 8601 format. The trailing `Z` marks UTC, so the value names the same
+instant in every timezone. It is not the local time of the machine that runs the compiler, and a static list cannot
+show the local time of each reader. To show the value in a local timezone, convert it in your own toolchain:
+
+```js
+new Date('2026-11-24T14:33:33.603Z').toLocaleString();
+```
+
+Each source that produces rules adds a header before its rules:
+
+```text
+!
+! Source name: Remote rules
+! Source: https://example.org/rules.txt
+!
+```
+
+`Source name` appears only when the source has a `name` key.
+
+Because the source header is part of the rule stream, the whole-list filters and transformations apply to it too:
+a top-level `transformations` entry such as `RemoveComments` removes it, a top-level `exclusions` list removes
+every header line it matches, and a top-level `inclusions` list that matches none of the header lines removes the
+whole block. The `-i` quick conversion applies `RemoveComments` by default and therefore writes no source header.
+The list header above is added after the filters and transformations and always survives.
 
 ## Configuration
 
@@ -265,14 +314,15 @@ Configuration of the final list:
 }
 ```
 
-Final filter output of `/hosts.txt` after applying the `Compress` transformation and exclusions:
+Final filter output of `/hosts.txt` after applying the `Compress` transformation and exclusions. The list header and
+the source header are omitted here; see [Compiled List Header](#compiled-list-header).
 
 ```text
-||ads.example.com^
 ||tracking.example1.com^
 ```
 
-The last rule now `||example.com^` will correctly match the rule from the exclusion list and will be excluded.
+`Compress` drops `||ads.example.com^` as covered by `||example.com^` before the exclusion runs, and the exclusion
+then removes `||example.com^`, so only `||tracking.example1.com^` remains.
 
 ## API
 
