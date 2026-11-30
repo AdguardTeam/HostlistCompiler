@@ -1,4 +1,5 @@
 const removeModifiers = require('../../src/transformations/remove-modifiers');
+const { transform } = require('../../src/transformations/transform');
 
 describe('Remove modifiers', () => {
     it('simple test', () => {
@@ -30,5 +31,19 @@ describe('Remove modifiers', () => {
         ];
 
         expect(removeModifiers(actual)).toStrictEqual(expected);
+    });
+
+    it('keeps an unparseable whitelist rule and processes the rest', () => {
+        const actual = ['@@', '||example.org^$third-party'];
+        const expected = ['@@', '||example.org^'];
+
+        expect(removeModifiers(actual)).toStrictEqual(expected);
+    });
+
+    it('does not throw in the transformation pipeline', async () => {
+        const actual = ['||example.org^', '@@'];
+        const expected = ['||example.org^', '@@'];
+
+        await expect(transform(actual, {}, ['RemoveModifiers'])).resolves.toStrictEqual(expected);
     });
 });

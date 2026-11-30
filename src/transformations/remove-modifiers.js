@@ -26,6 +26,7 @@ function removeModifiers(rules) {
         } catch {
             consola.debug(`Not an adblock rule, ignoring it: ${ruleText}`);
             filtered.push(ruleText);
+            return;
         }
 
         let modified = false;

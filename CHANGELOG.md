@@ -25,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The `RemoveModifiers` transformation now keeps a line that contains only
+  `@@` unchanged instead of stopping the compilation with a `TypeError`.
 - Validation transformations now keep the `[Adblock Plus 2.0]` format header
   instead of counting it as a rule with invalid characters and removing it.
   [#91]
