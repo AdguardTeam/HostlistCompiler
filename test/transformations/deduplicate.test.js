@@ -22,21 +22,17 @@ rule1`.split(/\r?\n/);
     });
 
     it('should keep rules named like Object.prototype properties', () => {
-        const prototypeNames = [
-            'constructor',
-            'toString',
-            '__proto__',
-            'valueOf',
-            'hasOwnProperty',
-            'isPrototypeOf',
-            'propertyIsEnumerable',
-            'toLocaleString',
-        ];
+        const prototypeNames = Object.getOwnPropertyNames(Object.prototype);
 
         // eslint-disable-next-line no-restricted-syntax
         for (const rule of prototypeNames) {
             expect(deduplicate([rule])).toEqual([rule]);
         }
+    });
+
+    it('should deduplicate rules named like Object.prototype properties', () => {
+        expect(deduplicate(['constructor', 'toString', 'constructor']))
+            .toEqual(['toString', 'constructor']);
     });
 
     it('should keep rules named like Object.prototype properties in one array', () => {
