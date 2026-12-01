@@ -324,6 +324,57 @@ function adblockRuleToString(ruleProps) {
     return ruleText;
 }
 
+/**
+ * Returns the text of the rule that a `$badfilter` rule cancels.
+ *
+ * A `$badfilter` rule cancels the rule whose text is the same without the
+ * `badfilter` modifier. Both texts are parsed and serialized in the same way
+ * here, and non-ASCII domains are converted to Punycode, so a rule that
+ * `ConvertToAscii` rewrites still matches its `$badfilter` rule.
+ *
+ * @param {AdblockRule} ruleProps - rule properties
+ * @returns {String} text of the rule that this `$badfilter` rule cancels
+ */
+function getBadfilterTargetText(ruleProps) {
+    const options = ruleProps.options
+        ? ruleProps.options.filter((option) => option.name !== 'badfilter')
+        : null;
+    return convertNonAsciiToPunycode(adblockRuleToString({
+        ...ruleProps,
+        options,
+    }));
+}
+
+/**
+ * Collects the texts of the rules that `$badfilter` rules in the list cancel.
+ *
+ * @param {Array<String>} rules - rules to scan
+ * @returns {Set<String>} texts of the rules that a `$badfilter` rule cancels
+ */
+function collectBadfilterTargets(rules) {
+    const targets = new Set();
+    rules.forEach((rawRuleText) => {
+        const ruleText = _.trim(rawRuleText);
+        if (_.isEmpty(ruleText)
+            || isComment(ruleText)
+            || !ruleText.includes('badfilter')) {
+            return;
+        }
+
+        let props;
+        try {
+            props = loadAdblockRuleProperties(ruleText);
+        } catch {
+            return;
+        }
+
+        if (findModifier(props, 'badfilter')) {
+            targets.add(getBadfilterTargetText(props));
+        }
+    });
+    return targets;
+}
+
 module.exports = {
     isComment,
     isAdblockPlusHeader,
@@ -337,4 +388,5 @@ module.exports = {
     findModifier,
     removeModifier,
     adblockRuleToString,
+    collectBadfilterTargets,
 };

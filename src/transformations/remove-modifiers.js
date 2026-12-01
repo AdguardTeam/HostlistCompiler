@@ -17,15 +17,25 @@ const DOCUMENT_MODIFIERS = ['all', 'document', 'doc'];
  * $document, $doc, $all, $third-party, $3p, $popup, $network.
  *
  * It also removes $frame and $subdocument, but only from blocking rules that
- * have $document, $doc or $all. A frame-only rule, a $badfilter rule, and an
- * exception (`@@`) rule keep $frame and $subdocument, so `Validate`, when
- * enabled, removes the rule as unsupported.
+ * have $document, $doc or $all. A rule keeps them when it is frame-only, when
+ * it is an exception (`@@`) rule, or when a `$badfilter` rule cancels it: the
+ * `$badfilter` rule and the rule it cancels must keep the same text.
+ * `Validate`, when enabled, removes a rule that keeps them.
  *
  * @param {Array<string>} rules - rules to transform
+ * @param {Object} [context] - shared transformation context
+ * @param {Set<string>} [context.badfilterTargets] - texts of the rules that
+ *     `$badfilter` rules cancel in all sources
  * @returns {Array<string>} filtered rules
  */
-function removeModifiers(rules) {
+function removeModifiers(rules, context = {}) {
     const filtered = [];
+    const badfilterTargets = ruleUtils.collectBadfilterTargets(rules);
+    if (context.badfilterTargets) {
+        context.badfilterTargets.forEach((target) => {
+            badfilterTargets.add(ruleUtils.convertNonAsciiToPunycode(target));
+        });
+    }
 
     let modifiedCount = 0;
     rules.forEach((rawRuleText) => {
@@ -47,13 +57,22 @@ function removeModifiers(rules) {
         // Removing them widens the rule to the whole domain, so remove them
         // only from a blocking rule that already applies to the document.
         // An exception rule would become a whole-domain allow, and a
-        // `$badfilter` rule would cancel a wider rule. `Validate` removes the
-        // rule when `frame` or `subdocument` stays in it.
+        // `$badfilter` rule would cancel a wider rule. The rule that a
+        // `$badfilter` rule cancels keeps them too, so the pair keeps
+        // matching. `Validate` removes the rule when `frame` or `subdocument`
+        // stays in it.
         const hasDocumentModifier = DOCUMENT_MODIFIERS.some(
             (name) => ruleUtils.findModifier(props, name),
         );
         const hasBadfilterModifier = Boolean(ruleUtils.findModifier(props, 'badfilter'));
-        const canDropSubdocumentModifiers = hasDocumentModifier && !props.whitelist && !hasBadfilterModifier;
+        const isBadfilterTarget = hasDocumentModifier
+            && badfilterTargets.has(
+                ruleUtils.convertNonAsciiToPunycode(ruleUtils.adblockRuleToString(props)),
+            );
+        const canDropSubdocumentModifiers = hasDocumentModifier
+            && !props.whitelist
+            && !hasBadfilterModifier
+            && !isBadfilterTarget;
 
         let modified = false;
         modified = ruleUtils.removeModifier(props, 'third-party') || modified;

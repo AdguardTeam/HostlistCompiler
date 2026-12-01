@@ -163,6 +163,35 @@ describe('Rule utils', () => {
         expect(ruleUtils.isJustDomain('123 org')).toBe(false);
     });
 
+    it('collectBadfilterTargets should collect the cancelled rules', () => {
+        const targets = ruleUtils.collectBadfilterTargets([
+            '||example.org^$document,subdocument,badfilter',
+            '||example.net^$third-party,badfilter',
+            '||example.edu^$badfilter',
+            '||example.com^',
+            '||badfilter.example^',
+            '! a comment with badfilter',
+            '',
+            '@@',
+        ]);
+
+        expect(targets).toEqual(new Set([
+            '||example.org^$document,subdocument',
+            '||example.net^$third-party',
+            '||example.edu^',
+        ]));
+    });
+
+    it('collectBadfilterTargets should convert non-ASCII domains to Punycode', () => {
+        const targets = ruleUtils.collectBadfilterTargets([
+            '||пример.рф^$document,subdocument,badfilter',
+        ]);
+
+        expect(targets).toEqual(new Set([
+            '||xn--e1afmkfd.xn--p1ai^$document,subdocument',
+        ]));
+    });
+
     it('isAdblockPlusHeader should detect the list format header', () => {
         expect(ruleUtils.isAdblockPlusHeader('[Adblock Plus 2.0]')).toBe(true);
         expect(ruleUtils.isAdblockPlusHeader('[Adblock Plus 1.1]')).toBe(true);

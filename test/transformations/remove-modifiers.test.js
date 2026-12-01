@@ -100,6 +100,49 @@ describe('Remove modifiers', () => {
         expect(removeModifiers(actual)).toStrictEqual(expected);
     });
 
+    it('keeps $frame and $subdocument on the rule a $badfilter rule cancels', () => {
+        const actual = [
+            // The `$badfilter` rule comes first.
+            '||example.org^$document,subdocument,badfilter',
+            '||example.org^$document,subdocument',
+            // The rule comes first.
+            '||example.net^$doc,frame',
+            '||example.net^$doc,frame,badfilter',
+            // The `$badfilter` rule does not match this rule.
+            '||example.com^$doc,frame',
+            '||other.example^$doc,frame,badfilter',
+        ];
+
+        const expected = [
+            '||example.org^$subdocument,badfilter',
+            '||example.org^$subdocument',
+            '||example.net^$frame',
+            '||example.net^$frame,badfilter',
+            '||example.com^',
+            '||other.example^$frame,badfilter',
+        ];
+
+        expect(removeModifiers(actual)).toStrictEqual(expected);
+    });
+
+    it('uses the $badfilter targets from the shared context', () => {
+        const context = {
+            badfilterTargets: new Set(['||example.org^$document,subdocument']),
+        };
+
+        expect(removeModifiers(['||example.org^$document,subdocument'], context))
+            .toStrictEqual(['||example.org^$subdocument']);
+    });
+
+    it('matches a $badfilter target after ConvertToAscii', () => {
+        const context = {
+            badfilterTargets: new Set(['||пример.рф^$document,subdocument']),
+        };
+
+        expect(removeModifiers(['||xn--e1afmkfd.xn--p1ai^$document,subdocument'], context))
+            .toStrictEqual(['||xn--e1afmkfd.xn--p1ai^$subdocument']);
+    });
+
     it('does not widen exception rules', () => {
         const actual = [
             '@@||example.org^$frame',
@@ -129,6 +172,17 @@ describe('Remove modifiers', () => {
             '||wetching.ru^',
             '||ads1.google.*.com^',
         ]);
+    });
+
+    it('keeps the rule a $badfilter rule cancels disabled after RemoveModifiers and Validate', async () => {
+        const actual = [
+            '||example.org^$document,subdocument',
+            '||example.org^$document,subdocument,badfilter',
+        ];
+
+        const result = await transform(actual, {}, ['RemoveModifiers', 'Validate']);
+
+        expect(result).toStrictEqual([]);
     });
 
     it('drops rules that keep $frame or $subdocument in Validate', async () => {
