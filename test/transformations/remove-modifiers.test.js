@@ -67,6 +67,7 @@ describe('Remove modifiers', () => {
         const actual = [
             '||example.org^$frame',
             '||example.org^$subdocument',
+            '||example.org^$frame,subdocument',
             '||example.org^$subdocument,important',
             '||example.org^$~frame,third-party',
             '||example.org^$~subdocument,third-party',
@@ -77,6 +78,7 @@ describe('Remove modifiers', () => {
         const expected = [
             '||example.org^$frame',
             '||example.org^$subdocument',
+            '||example.org^$frame,subdocument',
             '||example.org^$subdocument,important',
             '||example.org^$~frame',
             '||example.org^$~subdocument',
