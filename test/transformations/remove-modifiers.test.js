@@ -113,6 +113,9 @@ describe('Remove modifiers', () => {
             // The `$badfilter` rule does not match this rule.
             '||example.com^$doc,frame',
             '||other.example^$doc,frame,badfilter',
+            // The modifier order and the aliases differ between the pair.
+            '||example.io^$subdocument,document',
+            '||example.io^$doc,frame,badfilter',
         ];
 
         const expected = [
@@ -122,6 +125,8 @@ describe('Remove modifiers', () => {
             '||example.net^$frame,badfilter',
             '||example.com^',
             '||other.example^$frame,badfilter',
+            '||example.io^$subdocument',
+            '||example.io^$frame,badfilter',
         ];
 
         expect(removeModifiers(actual)).toStrictEqual(expected);
@@ -180,6 +185,9 @@ describe('Remove modifiers', () => {
         const actual = [
             '||example.org^$document,subdocument',
             '||example.org^$document,subdocument,badfilter',
+            // The modifier order and the aliases differ between the pair.
+            '||example.net^$subdocument,document',
+            '||example.net^$doc,frame,badfilter',
         ];
 
         const result = await transform(actual, {}, ['RemoveModifiers', 'Validate']);

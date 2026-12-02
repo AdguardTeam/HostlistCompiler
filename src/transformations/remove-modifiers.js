@@ -19,13 +19,13 @@ const DOCUMENT_MODIFIERS = ['all', 'document', 'doc'];
  * It also removes $frame and $subdocument, but only from blocking rules that
  * have $document, $doc or $all. A rule keeps them when it is frame-only, when
  * it is an exception (`@@`) rule, or when a `$badfilter` rule cancels it: the
- * `$badfilter` rule and the rule it cancels must keep the same text.
+ * `$badfilter` rule and the rule it cancels must keep the same modifiers.
  * `Validate`, when enabled, removes a rule that keeps them.
  *
  * @param {Array<string>} rules - rules to transform
  * @param {Object} [context] - shared transformation context
- * @param {Set<string>} [context.badfilterTargets] - texts of the rules that
- *     `$badfilter` rules cancel in all sources
+ * @param {Set<string>} [context.badfilterTargets] - normalized texts of the
+ *     rules that `$badfilter` rules cancel in all sources
  * @returns {Array<string>} filtered rules
  */
 function removeModifiers(rules, context = {}) {
@@ -66,9 +66,7 @@ function removeModifiers(rules, context = {}) {
         );
         const hasBadfilterModifier = Boolean(ruleUtils.findModifier(props, 'badfilter'));
         const isBadfilterTarget = hasDocumentModifier
-            && badfilterTargets.has(
-                ruleUtils.convertNonAsciiToPunycode(ruleUtils.adblockRuleToString(props)),
-            );
+            && badfilterTargets.has(ruleUtils.getBadfilterTargetText(props));
         const canDropSubdocumentModifiers = hasDocumentModifier
             && !props.whitelist
             && !hasBadfilterModifier

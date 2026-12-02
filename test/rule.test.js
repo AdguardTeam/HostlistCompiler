@@ -192,6 +192,32 @@ describe('Rule utils', () => {
         ]));
     });
 
+    it('collectBadfilterTargets should normalize modifier order and aliases', () => {
+        const targets = ruleUtils.collectBadfilterTargets([
+            '||example.org^$subdocument,doc,badfilter',
+            '||example.net^$frame,document,badfilter',
+            '||example.com^$3p,document,badfilter',
+        ]);
+
+        expect(targets).toEqual(new Set([
+            '||example.org^$document,subdocument',
+            '||example.net^$document,subdocument',
+            '||example.com^$document,third-party',
+        ]));
+    });
+
+    it('collectBadfilterTargets should not resolve modifiers as object properties', () => {
+        const targets = ruleUtils.collectBadfilterTargets([
+            '||example.org^$document,constructor,badfilter',
+            '||example.net^$document,toString,badfilter',
+        ]);
+
+        expect(targets).toEqual(new Set([
+            '||example.org^$constructor,document',
+            '||example.net^$document,toString',
+        ]));
+    });
+
     it('isAdblockPlusHeader should detect the list format header', () => {
         expect(ruleUtils.isAdblockPlusHeader('[Adblock Plus 2.0]')).toBe(true);
         expect(ruleUtils.isAdblockPlusHeader('[Adblock Plus 1.1]')).toBe(true);
