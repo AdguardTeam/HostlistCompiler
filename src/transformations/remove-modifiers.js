@@ -49,8 +49,9 @@ function removeModifiers(rules, context = {}) {
         try {
             props = ruleUtils.loadAdblockRuleProperties(ruleText);
         } catch {
-            consola.debug(`Not an adblock rule, ignoring it: ${ruleText}`);
+            consola.debug(`Not an adblock rule, leaving it unchanged: ${ruleText}`);
             filtered.push(ruleText);
+            return;
         }
 
         // `frame` and `subdocument` limit a rule to subdocument contexts.

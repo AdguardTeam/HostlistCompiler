@@ -212,4 +212,18 @@ describe('Remove modifiers', () => {
 
         expect(result).toStrictEqual([]);
     });
+
+    it('keeps an unparseable whitelist rule and processes the rest', () => {
+        const actual = ['@@', '||example.org^$third-party'];
+        const expected = ['@@', '||example.org^'];
+
+        expect(removeModifiers(actual)).toStrictEqual(expected);
+    });
+
+    it('does not throw in the transformation pipeline', async () => {
+        const actual = ['||example.org^', '@@'];
+        const expected = ['||example.org^', '@@'];
+
+        await expect(transform(actual, {}, ['RemoveModifiers'])).resolves.toStrictEqual(expected);
+    });
 });

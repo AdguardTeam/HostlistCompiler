@@ -25,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The `RemoveModifiers` transformation now keeps a line that contains only
+  `@@` unchanged.
 - The `RemoveModifiers` transformation now removes `$frame` and
   `$subdocument` from a blocking rule that also has `$document`, `$doc`, or
   `$all`, so a rule such as `||example.org^$doc,frame` keeps its domain after
