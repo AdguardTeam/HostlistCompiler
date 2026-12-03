@@ -1,6 +1,7 @@
 const consola = require('consola');
 const mockHttp = require('./helpers/http-mock');
 const compile = require('../src/index');
+const { TRANSFORMATIONS } = require('../src/transformations/enum');
 
 describe('Hostlist compiler', () => {
     it('compile from multiple sources', async () => {
@@ -43,6 +44,41 @@ describe('Hostlist compiler', () => {
         const str = list.join('\n');
         consola.info(str);
 
+        scope.done();
+    });
+
+    it('keeps a $badfilter pair split across sources matching', async () => {
+        const scope = mockHttp('https://example.org')
+            .get('/target.txt')
+            .reply(200, '||example.org^$document,subdocument', {
+                'Content-Type': 'text/plain',
+            })
+            .get('/badfilter.txt')
+            .reply(200, '||example.org^$document,subdocument,badfilter', {
+                'Content-Type': 'text/plain',
+            });
+
+        const transformations = [
+            TRANSFORMATIONS.RemoveModifiers,
+            TRANSFORMATIONS.Validate,
+        ];
+        const configuration = {
+            name: 'Test filter',
+            sources: [
+                {
+                    source: 'https://example.org/target.txt',
+                    transformations,
+                },
+                {
+                    source: 'https://example.org/badfilter.txt',
+                    transformations,
+                },
+            ],
+        };
+
+        const list = await compile(configuration);
+
+        expect(list).not.toContain('||example.org^');
         scope.done();
     });
 
