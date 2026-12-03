@@ -163,6 +163,61 @@ describe('Rule utils', () => {
         expect(ruleUtils.isJustDomain('123 org')).toBe(false);
     });
 
+    it('collectBadfilterTargets should collect the cancelled rules', () => {
+        const targets = ruleUtils.collectBadfilterTargets([
+            '||example.org^$document,subdocument,badfilter',
+            '||example.net^$third-party,badfilter',
+            '||example.edu^$badfilter',
+            '||example.com^',
+            '||badfilter.example^',
+            '! a comment with badfilter',
+            '',
+            '@@',
+        ]);
+
+        expect(targets).toEqual(new Set([
+            '||example.org^$document,subdocument',
+            '||example.net^$third-party',
+            '||example.edu^',
+        ]));
+    });
+
+    it('collectBadfilterTargets should convert non-ASCII domains to Punycode', () => {
+        const targets = ruleUtils.collectBadfilterTargets([
+            '||пример.рф^$document,subdocument,badfilter',
+        ]);
+
+        expect(targets).toEqual(new Set([
+            '||xn--e1afmkfd.xn--p1ai^$document,subdocument',
+        ]));
+    });
+
+    it('collectBadfilterTargets should normalize modifier order and aliases', () => {
+        const targets = ruleUtils.collectBadfilterTargets([
+            '||example.org^$subdocument,doc,badfilter',
+            '||example.net^$frame,document,badfilter',
+            '||example.com^$3p,document,badfilter',
+        ]);
+
+        expect(targets).toEqual(new Set([
+            '||example.org^$document,subdocument',
+            '||example.net^$document,subdocument',
+            '||example.com^$document,third-party',
+        ]));
+    });
+
+    it('collectBadfilterTargets should not resolve modifiers as object properties', () => {
+        const targets = ruleUtils.collectBadfilterTargets([
+            '||example.org^$document,constructor,badfilter',
+            '||example.net^$document,toString,badfilter',
+        ]);
+
+        expect(targets).toEqual(new Set([
+            '||example.org^$constructor,document',
+            '||example.net^$document,toString',
+        ]));
+    });
+
     it('isAdblockPlusHeader should detect the list format header', () => {
         expect(ruleUtils.isAdblockPlusHeader('[Adblock Plus 2.0]')).toBe(true);
         expect(ruleUtils.isAdblockPlusHeader('[Adblock Plus 1.1]')).toBe(true);

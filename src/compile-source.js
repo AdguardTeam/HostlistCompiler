@@ -49,15 +49,32 @@ function warnEmptySource(source) {
 }
 
 /**
+ * Downloads a source and returns its rules.
+ *
+ * @param {ListSource} source - source configuration.
+ * @returns {Promise<Array<string>>} downloaded rules.
+ */
+async function downloadSource(source) {
+    consola.info(`Start compiling ${stripKnownUrlCredentials(source.source)}`);
+    const rules = await download(source.source);
+    consola.info(`Original length is ${rules.length}`);
+    return rules;
+}
+
+/**
  * Compiles an individual source according to it's configuration.
  *
  * @param {ListSource} source - source configuration.
+ * @param {Object} [context] - shared transformation context.
+ * @param {Array<string>} [preloadedRules] - downloaded rules. Use this to
+ *     avoid a second download when the caller already has the rules.
  * @returns {Promise<Array<string>>} array with the source rules
  */
-async function compileSource(source) {
-    consola.info(`Start compiling ${stripKnownUrlCredentials(source.source)}`);
-    let rules = await download(source.source);
-    consola.info(`Original length is ${rules.length}`);
+async function compileSource(source, context = {}, preloadedRules = null) {
+    let rules = preloadedRules;
+    if (!rules) {
+        rules = await downloadSource(source);
+    }
 
     if (isEmptySource(rules)) {
         // The configuration schema rejects incompatible validations for the
@@ -68,7 +85,7 @@ async function compileSource(source) {
         return [];
     }
 
-    rules = await transform(rules, source, source.transformations);
+    rules = await transform(rules, source, source.transformations, context);
 
     consola.info(`Length after applying transformations is ${rules.length}`);
 
@@ -80,4 +97,7 @@ async function compileSource(source) {
     return rules;
 }
 
-module.exports = compileSource;
+module.exports = {
+    compileSource,
+    downloadSource,
+};

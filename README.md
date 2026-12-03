@@ -513,9 +513,23 @@ Here is the list of modifiers that will be removed:
 
 - `$third-party` and `$3p` modifiers
 - `$document` and `$doc` modifiers
+- `$frame` and `$subdocument` modifiers, but only when the rule also has
+  `$document`, `$doc`, or `$all` (see the note below)
 - `$all` modifier
 - `$popup` modifier
 - `$network` modifier
+
+> [!NOTE]
+> `$frame` and `$subdocument` limit a rule to subdocument contexts, which a
+> DNS list cannot express. Removing them widens a blocking rule to the whole
+> domain, so `RemoveModifiers` does it only when the rule also has
+> `$document`, `$doc`, or `$all`. A frame-only rule, a `$badfilter` rule, the
+> rule that a `$badfilter` rule cancels, and an exception rule (`@@`) keep
+> `$frame` and `$subdocument`. The negated `$~frame` or `$~subdocument`
+> modifier stays too, because removing the negation would widen the rule. A
+> `$badfilter` rule matches the rule it cancels regardless of the modifier
+> order and the `$doc`/`$document`, `$frame`/`$subdocument`, and
+> `$3p`/`$third-party` spelling. If `Validate` runs, it removes the rule.
 
 > [!CAUTION]
 > Blindly removing `$third-party` from traditional ad blocking rules leads to lots of false-positives.

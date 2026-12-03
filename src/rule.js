@@ -324,6 +324,115 @@ function adblockRuleToString(ruleProps) {
     return ruleText;
 }
 
+/**
+ * Modifier names that mean the same thing. A `$badfilter` rule cancels its
+ * target regardless of which alias the rule uses.
+ *
+ * A `Map` is used so that a modifier named like an `Object` property, for
+ * example `constructor`, is not resolved to a prototype member.
+ */
+const MODIFIER_ALIASES = new Map([
+    ['3p', 'third-party'],
+    ['doc', 'document'],
+    ['frame', 'subdocument'],
+]);
+
+/**
+ * Returns the canonical name of a modifier. A leading `~` is kept, so a
+ * negated alias is normalized too.
+ *
+ * @param {String} name - modifier name
+ * @returns {String} canonical modifier name
+ */
+function normalizeModifierName(name) {
+    const negated = _.startsWith(name, '~');
+    const baseName = negated ? name.substring(1) : name;
+    const normalizedName = MODIFIER_ALIASES.get(baseName) || baseName;
+    return negated ? `~${normalizedName}` : normalizedName;
+}
+
+/**
+ * Compares two modifiers by name and then by value, so their order is stable.
+ *
+ * @param {{name: String, value: String|null}} first - first modifier
+ * @param {{name: String, value: String|null}} second - second modifier
+ * @returns {Number} comparison result
+ */
+function compareModifiers(first, second) {
+    if (first.name !== second.name) {
+        return first.name < second.name ? -1 : 1;
+    }
+    if (first.value === second.value) {
+        return 0;
+    }
+    if (first.value === null) {
+        return -1;
+    }
+    if (second.value === null) {
+        return 1;
+    }
+    return first.value < second.value ? -1 : 1;
+}
+
+/**
+ * Returns the normalized text of the rule that a `$badfilter` rule cancels.
+ *
+ * A `$badfilter` rule cancels its target regardless of the modifier order and
+ * of the alias used for a modifier, so the returned text is normalized in the
+ * same way: the modifiers are renamed to their canonical spelling and sorted
+ * by name and value. Non-ASCII domains are converted to Punycode, so a rule
+ * that `ConvertToAscii` rewrites still matches its `$badfilter` rule.
+ *
+ * @param {AdblockRule} ruleProps - rule properties
+ * @returns {String} normalized text of the rule without the `badfilter` modifier
+ */
+function getBadfilterTargetText(ruleProps) {
+    const options = ruleProps.options
+        ? ruleProps.options
+            .filter((option) => option.name !== 'badfilter')
+            .map((option) => ({
+                name: normalizeModifierName(option.name),
+                value: option.value,
+            }))
+            .sort(compareModifiers)
+        : null;
+    return convertNonAsciiToPunycode(adblockRuleToString({
+        ...ruleProps,
+        options,
+    }));
+}
+
+/**
+ * Collects the normalized texts of the rules that `$badfilter` rules in the
+ * list cancel.
+ *
+ * @param {Array<String>} rules - rules to scan
+ * @returns {Set<String>} normalized texts of the rules that a `$badfilter` rule cancels
+ */
+function collectBadfilterTargets(rules) {
+    const targets = new Set();
+    rules.forEach((rawRuleText) => {
+        const ruleText = _.trim(rawRuleText);
+        if (_.isEmpty(ruleText)
+            || isComment(ruleText)
+            || !ruleText.includes('badfilter')) {
+            return;
+        }
+
+        let props;
+        try {
+            props = loadAdblockRuleProperties(ruleText);
+        } catch {
+            return;
+        }
+
+        if (findModifier(props, 'badfilter')) {
+            targets.add(getBadfilterTargetText(props));
+        }
+    });
+    return targets;
+}
+
 module.exports = {
     isComment,
     isAdblockPlusHeader,
@@ -337,4 +446,6 @@ module.exports = {
     findModifier,
     removeModifier,
     adblockRuleToString,
+    getBadfilterTargetText,
+    collectBadfilterTargets,
 };

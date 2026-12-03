@@ -1,8 +1,9 @@
 const _ = require('lodash');
 const consola = require('consola');
 const config = require('./configuration');
-const compileSource = require('./compile-source');
+const { compileSource, downloadSource } = require('./compile-source');
 const { transform } = require('./transformations/transform');
+const ruleUtils = require('./rule');
 const { checkCrossLevelValidationConflicts } = require('./validation-conflicts');
 const {
     stripUrlValueCredentials,
@@ -93,14 +94,33 @@ async function compile(configuration) {
     const configurationDump = JSON.stringify(sanitizeConfigurationForLog(configuration), 0, 4);
     consola.info(`Configuration: ${configurationDump}`);
 
+    // Download all sources first. `RemoveModifiers` needs to see a `$badfilter`
+    // rule and its target even when they are in different sources.
+    const preparedSources = [];
+    // eslint-disable-next-line no-restricted-syntax
+    for (const source of configuration.sources) {
+        // eslint-disable-next-line no-await-in-loop
+        const rules = await downloadSource(source);
+        preparedSources.push({ source, rules });
+    }
+
+    // Collect the rules that `$badfilter` rules cancel in all sources.
+    const badfilterTargets = new Set();
+    preparedSources.forEach(({ rules }) => {
+        ruleUtils.collectBadfilterTargets(rules).forEach((target) => {
+            badfilterTargets.add(target);
+        });
+    });
+    const context = { badfilterTargets };
+
     // This will be the final list of rules
     let finalList = [];
 
     // Now go through sources
     // eslint-disable-next-line no-restricted-syntax
-    for (const source of configuration.sources) {
+    for (const { source, rules } of preparedSources) {
         // eslint-disable-next-line no-await-in-loop
-        const sourceRules = await compileSource(source);
+        const sourceRules = await compileSource(source, context, rules);
 
         if (sourceRules.length > 0) {
             const sourceHeader = prepareSourceHeader(source);
@@ -113,7 +133,7 @@ async function compile(configuration) {
     // Now let's apply the final transformations to the list
     // Use empty list by default for transformations here
     const transformations = configuration.transformations || [];
-    finalList = await transform(finalList, configuration, transformations);
+    finalList = await transform(finalList, configuration, transformations, context);
 
     // Now prepend the list header and we're good to go
     const header = prepareHeader(configuration);

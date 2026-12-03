@@ -2,7 +2,7 @@ const consola = require('consola');
 const mock = require('mock-fs');
 const path = require('path');
 const mockHttp = require('./helpers/http-mock');
-const compileSource = require('../src/compile-source');
+const { compileSource } = require('../src/compile-source');
 const { TRANSFORMATIONS } = require('../src/transformations/enum');
 
 const testDirPath = path.resolve(__dirname, 'test/dir');
@@ -31,6 +31,19 @@ describe('Source compiler', () => {
         expect(rules).toContain('testrule');
 
         // Make sure scope URLs were requested
+        scope.done();
+    });
+
+    it('uses preloaded rules without downloading the source', async () => {
+        const scope = mockHttp('https://example.org');
+        const source = {
+            name: 'test source',
+            source: 'https://example.org/filter.txt',
+        };
+
+        const rules = await compileSource(source, {}, ['||example.org^']);
+
+        expect(rules).toEqual(['||example.org^']);
         scope.done();
     });
 
@@ -528,7 +541,7 @@ describe('Source compiler', () => {
         try {
             // Load a fresh module registry so `compile-source` binds the mock.
             // eslint-disable-next-line global-require
-            const isolatedCompileSource = require('../src/compile-source');
+            const { compileSource: isolatedCompileSource } = require('../src/compile-source');
             const source = {
                 name: 'test source',
                 source: 'https://example.org/empty.txt',

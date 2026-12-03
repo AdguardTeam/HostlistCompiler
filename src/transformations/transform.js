@@ -61,9 +61,11 @@ const TRANSFORMATIONS_IN_ORDER = [
  * @param {Array<string>} rules - rules to transform
  * @param {*} configuration - transformation configuration.
  * @param {Array<string>} transformations - a list of transformations to apply to the rules.
+ * @param {Object} [context] - shared state for transformations that need it,
+ *     for example the `$badfilter` targets from all sources.
  * @returns {Promise<Array<string>>} rules after applying all transformations.
  */
-async function transform(rules, configuration, transformations) {
+async function transform(rules, configuration, transformations, context = {}) {
     // If none specified -- apply all transformations
     if (!transformations) {
         // eslint-disable-next-line no-param-reassign
@@ -88,7 +90,7 @@ async function transform(rules, configuration, transformations) {
     // eslint-disable-next-line no-restricted-syntax
     for (const [name, apply] of TRANSFORMATIONS_IN_ORDER) {
         if (transformations.indexOf(name) !== -1) {
-            transformed = apply(transformed);
+            transformed = apply(transformed, context);
         }
     }
     return transformed;
