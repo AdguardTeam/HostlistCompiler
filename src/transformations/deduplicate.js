@@ -22,14 +22,14 @@ function deduplicate(rules) {
     // Clone the original array before modifying it
     const filtered = [...rules];
     let prevRuleRemoved = false;
-    const rulesIndex = {};
+    const seenRules = new Set();
 
     for (let iFiltered = filtered.length - 1; iFiltered >= 0; iFiltered -= 1) {
         const ruleText = filtered[iFiltered];
 
-        const dup = (ruleText in rulesIndex);
+        const dup = seenRules.has(ruleText);
         if (!dup) {
-            rulesIndex[ruleText] = true;
+            seenRules.add(ruleText);
         }
 
         if (dup && !ruleUtils.isComment(ruleText) && !_.isEmpty(ruleText)) {

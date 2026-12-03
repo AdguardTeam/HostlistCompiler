@@ -21,6 +21,28 @@ rule1`.split(/\r?\n/);
         expect(filtered).toEqual(['rule3', 'rule1']);
     });
 
+    it.each(Object.getOwnPropertyNames(Object.prototype))(
+        'should keep the rule "%s" named like an Object.prototype property',
+        (rule) => {
+            expect(deduplicate([rule])).toEqual([rule]);
+        },
+    );
+
+    it('should deduplicate rules named like Object.prototype properties', () => {
+        expect(deduplicate(['constructor', 'toString', 'constructor']))
+            .toEqual(['toString', 'constructor']);
+    });
+
+    it('should keep rules named like Object.prototype properties in one array', () => {
+        const rules = ['constructor', 'toString', 'example.org'];
+
+        expect(deduplicate(rules)).toEqual(rules);
+    });
+
+    it('should remove normal duplicates', () => {
+        expect(deduplicate(['example.org', 'example.org'])).toEqual(['example.org']);
+    });
+
     it('should remove comments preceding duplicates', () => {
         const rules = `! comment to remove
 
