@@ -17,6 +17,8 @@ concurrency:
 jobs:
   test:
     uses: AdGuardSoftwareLimited/ext-shared-actions/.github/workflows/test-and-build.yml@master
+    permissions:
+      contents: read
     with:
       package_file: hostlist-compiler.tgz
       team: filters
