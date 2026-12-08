@@ -62,7 +62,7 @@ inclusion/exclusion rules, and `!#include` directive resolution via
 │   ├── index.d.ts              # TypeScript type declarations for consumers
 │   ├── compile-source.js       # Compiles a single source
 │   ├── configuration.js        # Configuration creation and validation (AJV + schema)
-│   ├── download.js             # Central download layer (wraps FiltersDownloader)
+│   ├── download.js             # Downloads sources and redacts source credentials
 │   ├── filter.js               # Include/exclude wildcard filtering
 │   ├── rule.js                 # Rule parsing (adblock, /etc/hosts)
 │   ├── ip-normalize.js         # Internal helper: IP rule normalization (used by transformations)
@@ -203,9 +203,9 @@ Central download layer (src/download.js) (used by compile-source.js and filter.j
 ```
 
 Each layer may call the layers below it; no layer depends on a layer above it.
-`utils.js` and `download.js` are the leaf modules (they depend only on external
-packages — `lodash` and `@adguard/filters-downloader` respectively); there are
-no circular dependencies.
+`utils.js` depends on `lodash`, and `download.js` depends on `utils.js` and
+`@adguard/filters-downloader`. Neither module imports a higher layer, and there
+are no circular dependencies.
 
 Universal design principles the codebase should follow:
 
@@ -274,11 +274,14 @@ Universal design principles the codebase should follow:
 - Credential-bearing values MUST pass through the `src/utils.js` sanitizers
   before they reach a header, a log, or an error message. Sanitize the object
   graph and the rendered form: `JSON.stringify`, `better-ajv-errors` output,
-  and `cause`/`errors` chains. Use `sanitizeConfigurationForLog()` for a
-  configuration dump or a validation error, `stripKnownUrlCredentials()` for a
-  value that must be a URL, and `stripUrlValueCredentials()` for free text. Do
-  not re-scan an already rendered document: a path-less URL can make the text
-  up to a later `@` look like userinfo.
+  and `cause`/`errors` chains. Use `redactErrorCredentials()` followed by
+  `stripErrorCredentials()` for download and CLI error chains, and use
+  `stripSourceCredentials()` for known source display values,
+  `sanitizeConfigurationForLog()` for a configuration dump or a validation
+  error, `stripKnownUrlCredentials()` for other URL values, and
+  `stripUrlValueCredentials()` for free text. Do not re-scan an already rendered
+  document: a path-less URL can make the text up to a later `@` look like
+  userinfo.
 - The free-text credential parser is a heuristic: it keeps text that reads as
   prose. It can keep a credential that is lexically identical to prose, and it
   can remove prose after a single-label intranet host. Do not add a one-off

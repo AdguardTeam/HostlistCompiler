@@ -223,6 +223,32 @@ describe('Source compiler', () => {
         expect(rules).toContain('testrule');
     });
 
+    it('does not expose scheme-less source credentials in logs', async () => {
+        mock({
+            'user:secret@test/dir/rules.txt': 'testrule',
+        });
+
+        const source = {
+            name: 'test source',
+            source: 'user:secret@test/dir/rules.txt',
+        };
+
+        const infoSpy = jest.spyOn(consola, 'info').mockImplementation(() => {});
+
+        try {
+            const rules = await compileSource(source);
+
+            expect(rules).toContain('testrule');
+            const infoMessages = infoSpy.mock.calls.map(([message]) => String(message));
+            infoMessages.forEach((message) => {
+                expect(message).not.toContain('secret');
+            });
+            expect(infoMessages).toContain('Start compiling test/dir/rules.txt');
+        } finally {
+            infoSpy.mockRestore();
+        }
+    });
+
     it('compile a source and apply transformations', async () => {
         // STEP 1: MOCK RULES SOURCE
         const rules = `! this is a source

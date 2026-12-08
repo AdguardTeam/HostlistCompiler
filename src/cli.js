@@ -2,6 +2,7 @@
 
 const fs = require('fs').promises;
 const consola = require('consola');
+const { redactErrorCredentials } = require('@adguard/filters-downloader');
 const compile = require('./index');
 const { createConfiguration } = require('./configuration');
 const {
@@ -96,8 +97,8 @@ async function readConfig() {
  * @param {Error} error - error to log.
  */
 function logError(error) {
-    stripErrorCredentials(error);
-    consola.error(error);
+    const sanitizedError = stripErrorCredentials(redactErrorCredentials(error));
+    consola.error(sanitizedError);
 
     const logged = new Set();
 
@@ -123,7 +124,7 @@ function logError(error) {
         logCause(cause.cause);
     };
 
-    logCause(error.cause);
+    logCause(sanitizedError.cause);
 }
 
 /**

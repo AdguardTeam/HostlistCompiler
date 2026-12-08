@@ -18,6 +18,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The `Validate` documentation now states which URL-level rules are discarded
   and how to keep the blocked domain in a compiled list. [#91]
+- Updated [@adguard/filters-downloader] to v4.0.0-beta.0. A scheme-less
+  `!#include` target with a `userinfo@host` shape now fails with a redacted
+  error.
+- **Breaking:** `engines.node` is now
+  `^22.23.5 || ^24.22.3 || >=26.13.1`. Node.js 24.0–24.22.2, 25.x, and
+  26.0–26.13.0 are no longer supported.
 
 ### Deprecated
 
@@ -72,6 +78,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Updated `lodash` from 4.17.21 to 4.18.1. This fixes code injection through
   `_.template` import key names (GHSA-r5fr-rjxr-66jc) and prototype pollution
   in `_.unset`, `_.omit`, and `_.pullAt` (GHSA-xxjr-mmjv-4gpg). [#131]
+- Scheme-less source credentials are now removed from `Start compiling`
+  messages, `! Source:` headers, and download errors.
+- Error redaction now covers frozen error objects and nested `AggregateError`
+  entries.
 
 ## [3.0.0] - 2026-11-17
 
