@@ -35,8 +35,8 @@ resulting filter list.
 
 ## Installation
 
-Requires Node.js `^22.23.5 || ^24.22.3 || >=26.13.1`. Node.js 23.x and 25.x
-are not supported by `@adguard/filters-downloader` 4.x.
+Requires Node.js `^22.23.5 || ^24.22.3 || >=26.13.1`, as required by
+`@adguard/filters-downloader` 4.x.
 
 Install the package globally to get the `hostlist-compiler` command:
 

@@ -2,9 +2,9 @@
 
 const fs = require('fs').promises;
 const consola = require('consola');
-const { redactErrorCredentials } = require('@adguard/filters-downloader');
 const compile = require('./index');
 const { createConfiguration } = require('./configuration');
+const { redactErrorCredentials } = require('./download');
 const {
     sanitizeConfigurationForLog,
     stripErrorCredentials,

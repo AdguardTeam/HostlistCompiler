@@ -9,8 +9,9 @@ const { stripErrorCredentials, stripKnownUrlCredentials } = require('./utils');
  * Removes credentials from a known source for logs, headers, and errors.
  *
  * The strict local parser runs first to keep its existing handling of malformed
- * URLs. The downloader's scheme-less mode then covers local paths and values
- * with path prefixes without running on arbitrary rule text.
+ * URLs and to scan the path of an absolute URL. The downloader's scheme-less
+ * mode then covers local paths and values with path prefixes without running on
+ * arbitrary rule text.
  *
  * @param {String} source - URL or local file path of the source.
  * @returns {String} the source without credentials.
@@ -41,5 +42,6 @@ async function download(source) {
 
 module.exports = {
     download,
+    redactErrorCredentials,
     stripSourceCredentials,
 };

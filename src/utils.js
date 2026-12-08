@@ -49,6 +49,23 @@ const URL_AUTHORITY_TERMINATOR_REGEX = /[\s"'<>]/;
 const URL_PORT_REGEX = /(?<![^\s"'<>/:])(?:\[[0-9a-f:.]+\]|[^\s"'<>/:]+):\d+(?=[\s"'<>,.;:!?()[\]{}])/gi;
 
 /**
+ * Regex to match the scheme and the authority of a URL at the start of a
+ * value, up to its path.
+ */
+const URL_AUTHORITY_PREFIX_REGEX = /^(?:[a-z][a-z0-9+.-]*:)?\/\/[^/?#]*/i;
+
+/**
+ * Regex to match the end of the path of a URL: its query or fragment.
+ */
+const URL_PATH_END_REGEX = /[?#]/;
+
+/**
+ * Placeholder scheme used to parse a scheme-less path segment as a URL
+ * authority.
+ */
+const PATH_CREDENTIALS_PLACEHOLDER = 'http://';
+
+/**
  * Modes for the authority parser.
  *
  * `VALUE` treats the text before the first `@` as userinfo only when it looks
@@ -1021,6 +1038,69 @@ function stripUrlCredentials(url) {
 }
 
 /**
+ * Removes credentials from a `name:value@host` segment in the path of a URL.
+ *
+ * `stripUrlCredentials()` does not scan the path of an absolute URL, so a
+ * credential-shaped segment that the downloader puts in a path stays. A path
+ * segment is scheme-less, so the function tries each position after a path
+ * separator and parses the rest with a placeholder scheme. A file name without
+ * a password colon, such as `user@example.txt`, stays unchanged.
+ *
+ * The scan stops before the query and the fragment, like the downloader's
+ * known-URL parser.
+ *
+ * @param {String} value - the URL value after the authority scan.
+ * @returns {String} the value without credentials in the path.
+ */
+function stripPathCredentials(value) {
+    const authority = URL_AUTHORITY_PREFIX_REGEX.exec(value);
+
+    if (authority === null || !value.includes('@')) {
+        return value;
+    }
+
+    const remainder = value.slice(authority[0].length);
+    const pathEnd = remainder.search(URL_PATH_END_REGEX);
+    const pathname = pathEnd === -1 ? remainder : remainder.slice(0, pathEnd);
+    const suffix = pathEnd === -1 ? '' : remainder.slice(pathEnd);
+
+    if (!pathname.includes('@')) {
+        return value;
+    }
+
+    const offsets = [0];
+    for (let i = 0; i < pathname.length; i += 1) {
+        if (pathname[i] === '/' || pathname[i] === '\\') {
+            offsets.push(i + 1);
+        }
+    }
+
+    for (let index = 0; index < offsets.length; index += 1) {
+        const offset = offsets[index];
+        const candidate = pathname.slice(offset);
+        const colonIndex = candidate.indexOf(':');
+        const atIndex = candidate.indexOf('@');
+
+        if (colonIndex !== -1 && atIndex !== -1 && colonIndex < atIndex) {
+            const placeholderValue = `${PATH_CREDENTIALS_PLACEHOLDER}${candidate}`;
+            const stripped = stripUrlCredentialsWithMode(
+                placeholderValue,
+                URL_AUTHORITY_MODE.STRICT,
+            );
+
+            if (stripped !== placeholderValue) {
+                return value.slice(0, authority[0].length)
+                    + pathname.slice(0, offset)
+                    + stripped.slice(PATH_CREDENTIALS_PLACEHOLDER.length)
+                    + suffix;
+            }
+        }
+    }
+
+    return value;
+}
+
+/**
  * Removes the userinfo component from every URL in a value that must be a URL,
  * such as `source` or `homepage`.
  *
@@ -1029,7 +1109,9 @@ function stripUrlCredentials(url) {
  * downloader does. It also recognizes malformed values where the password
  * contains `?` or `#`: the authority ends before the at sign there, so the
  * normal strict scan cannot see it. Use this function for known URL values,
- * where a quote or a space in the username must not hide the password.
+ * where a quote or a space in the username must not hide the password. It also
+ * scans the path of an absolute URL, where the downloader can put a
+ * credential-shaped segment, for example for a resolved `!#include` target.
  *
  * A single-label host with a port and an at sign in the query but no path is
  * lexically identical to a digit-first password. The password form wins, so
@@ -1042,7 +1124,7 @@ function stripUrlCredentials(url) {
  * unchanged when it has no userinfo.
  */
 function stripKnownUrlCredentials(url) {
-    return stripUrlCredentialsWithMode(url, URL_AUTHORITY_MODE.STRICT);
+    return stripPathCredentials(stripUrlCredentialsWithMode(url, URL_AUTHORITY_MODE.STRICT));
 }
 
 /**

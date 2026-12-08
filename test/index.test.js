@@ -566,6 +566,44 @@ describe('Hostlist compiler', () => {
         scope.done();
     });
 
+    it('does not expose credentials in the path of a source URL', async () => {
+        const scope = mockHttp('https://example.org')
+            .get('/dir/user:secret@example.net/source.txt')
+            .reply(200, '||example.org', {
+                'Content-Type': 'text/plain',
+            });
+
+        const configuration = {
+            name: 'Test filter',
+            sources: [
+                {
+                    source: 'https://example.org/dir/user:secret@example.net/source.txt',
+                },
+            ],
+        };
+
+        const infoSpy = jest.spyOn(consola, 'info').mockImplementation(() => {});
+
+        try {
+            const list = await compile(configuration);
+            const compiledList = list.join('\n');
+            const sanitizedSource = 'https://example.org/dir/example.net/source.txt';
+
+            expect(compiledList).toContain(`! Source: ${sanitizedSource}`);
+            expect(compiledList).not.toContain('secret');
+
+            const infoMessages = infoSpy.mock.calls.map(([message]) => String(message));
+            expect(infoMessages).toContain(`Start compiling ${sanitizedSource}`);
+            infoMessages.forEach((message) => {
+                expect(message).not.toContain('secret');
+            });
+        } finally {
+            infoSpy.mockRestore();
+        }
+
+        scope.done();
+    });
+
     it('does not expose source credentials when the configuration is invalid', async () => {
         const configuration = {
             name: 'Test filter',

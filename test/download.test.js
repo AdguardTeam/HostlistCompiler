@@ -1,7 +1,7 @@
 const mock = require('mock-fs');
 const path = require('path');
 const mockHttp = require('./helpers/http-mock');
-const { download } = require('../src/download');
+const { download, stripSourceCredentials } = require('../src/download');
 
 const testDirPath = path.resolve(__dirname, 'dir');
 
@@ -9,6 +9,42 @@ describe('Download', () => {
     afterEach(() => {
         // make sure FS is restored after running tests
         mock.restore();
+    });
+
+    it.each([
+        [
+            'the authority',
+            'https://user:secret@example.org/list.txt',
+            'https://example.org/list.txt',
+        ],
+        [
+            'the path',
+            'https://example.org/dir/user:secret@example.net/missing.txt',
+            'https://example.org/dir/example.net/missing.txt',
+        ],
+        [
+            'the path with a query and a fragment',
+            'https://example.org/dir/user:secret@example.net/missing.txt?x=1#top',
+            'https://example.org/dir/example.net/missing.txt?x=1#top',
+        ],
+        [
+            'a scheme-less value',
+            'user:secret@example.invalid/list.txt',
+            'example.invalid/list.txt',
+        ],
+        [
+            'a local path',
+            '/tmp/dir/user:secret@example.org/list.txt',
+            '/tmp/dir/example.org/list.txt',
+        ],
+    ])('removes credentials from %s of a source display value', (_, source, sanitized) => {
+        expect(stripSourceCredentials(source)).toBe(sanitized);
+    });
+
+    it('keeps a path file name with an at sign but no password', () => {
+        const source = 'https://example.org/dir/user@example.net/list.txt';
+
+        expect(stripSourceCredentials(source)).toBe(source);
     });
 
     it('downloads a remote URL source', async () => {

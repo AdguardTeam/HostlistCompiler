@@ -884,6 +884,14 @@ describe('stripKnownUrlCredentials', () => {
             'https://example.org',
         ],
         [
+            'https://example.org/dir/user:secret@example.net/missing.txt',
+            'https://example.org/dir/example.net/missing.txt',
+        ],
+        [
+            'https://example.org/dir/user:secret@example.net/missing.txt?x=1#top',
+            'https://example.org/dir/example.net/missing.txt?x=1#top',
+        ],
+        [
             "https://o'brien:secret@example.org/list.txt",
             'https://example.org/list.txt',
         ],
@@ -1059,6 +1067,18 @@ describe('stripKnownUrlCredentials', () => {
         // the malformed-userinfo scan.
         expect(utils.stripKnownUrlCredentials('https://myhost:8080?email=user@example.com'))
             .toBe('https://example.com');
+    });
+
+    it('keeps a path file name with an at sign but no password', () => {
+        const url = 'https://example.org/dir/user@example.net/list.txt';
+
+        expect(utils.stripKnownUrlCredentials(url)).toBe(url);
+    });
+
+    it('does not scan a credential-shaped query or fragment in a known URL', () => {
+        const url = 'https://example.org/?q=user:secret@example.net';
+
+        expect(utils.stripKnownUrlCredentials(url)).toBe(url);
     });
 
     it('returns a non-string value unchanged', () => {
@@ -1403,6 +1423,17 @@ describe('sanitizeConfigurationForLog', () => {
         expect(dump).toContain('"homepage": "https://example.org"');
         expect(dump).toContain('"@@||good.example^"');
         expect(dump).toContain('"source": "https://example.org/list.txt"');
+        expect(dump).not.toContain('secret');
+    });
+
+    it('sanitizes a credentialed source path in a rendered configuration', () => {
+        const configuration = {
+            sources: [{ source: 'https://example.org/dir/user:secret@example.net/list.txt' }],
+        };
+
+        const dump = JSON.stringify(utils.sanitizeConfigurationForLog(configuration), 0, 4);
+
+        expect(dump).toContain('"source": "https://example.org/dir/example.net/list.txt"');
         expect(dump).not.toContain('secret');
     });
 
