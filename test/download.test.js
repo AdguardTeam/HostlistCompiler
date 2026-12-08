@@ -47,6 +47,31 @@ describe('Download', () => {
             '/tmp/dir/user:secret@example.org/list.txt',
             '/tmp/dir/example.org/list.txt',
         ],
+        [
+            'a scheme-less password that starts with whitespace',
+            'user: secret@example.org/list.txt',
+            'example.org/list.txt',
+        ],
+        [
+            'a path with a username that contains @',
+            'https://example.org/dir/email@example.com:secret@example.net/x',
+            'https://example.org/dir/example.net/x',
+        ],
+        [
+            'a path with a backslash separator',
+            'https://host\\dir\\user:secret@host\\file',
+            'https://host\\dir\\host\\file',
+        ],
+        [
+            'a path after a single slash',
+            'file:/dir/user:secret@host/file',
+            'file:/dir/host/file',
+        ],
+        [
+            'two credentials in one path',
+            'https://example.org/user:a@host/dir/user:b@host/file',
+            'https://example.org/host/dir/host/file',
+        ],
     ])('removes credentials from %s of a source display value', (_, source, sanitized) => {
         expect(stripSourceCredentials(source)).toBe(sanitized);
     });
@@ -67,6 +92,33 @@ describe('Download', () => {
         expect(error.message).not.toContain('secret');
         expect(error.path).not.toContain('secret');
         expect(error.stack).not.toContain('secret');
+    });
+
+    it.each([
+        [
+            'a password that starts with whitespace',
+            'user: secret@example.invalid/list.txt',
+        ],
+        [
+            'a username that contains @ in a path',
+            'https://example.invalid/dir/email@example.com:secret@example.net/x',
+        ],
+        [
+            'a backslash path',
+            'https://host\\dir\\user:secret@host\\file',
+        ],
+        [
+            'a single-slash path',
+            'https:/host/dir/user:secret@host/file',
+        ],
+    ])('redacts credentials from an error for a source with %s', async (_, source) => {
+        mock({});
+
+        const error = await download(source).catch((ex) => ex);
+
+        expect(error.message).not.toContain('secret');
+        expect(error.stack).not.toContain('secret');
+        expect(String(error.cause && (error.cause.message || error.cause))).not.toContain('secret');
     });
 
     it('downloads a remote URL source', async () => {
