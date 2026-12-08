@@ -4,7 +4,7 @@ const fs = require('fs').promises;
 const consola = require('consola');
 const compile = require('./index');
 const { createConfiguration } = require('./configuration');
-const { redactErrorCredentials } = require('./download');
+const { redactErrorCredentials, stripSourceCredentials } = require('./download');
 const {
     sanitizeConfigurationForLog,
     stripErrorCredentials,
@@ -141,7 +141,11 @@ async function main() {
             ? createConfiguration(argv.input, argv['input-type'])
             : await readConfig();
 
-        const sanitizedConfigDump = JSON.stringify(sanitizeConfigurationForLog(config), 0, 4);
+        const sanitizedConfigDump = JSON.stringify(
+            sanitizeConfigurationForLog(config, stripSourceCredentials),
+            0,
+            4,
+        );
         consola.debug(`Configuration: ${sanitizedConfigDump}`);
 
         const lines = await compile(config);

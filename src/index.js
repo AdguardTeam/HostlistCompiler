@@ -92,7 +92,11 @@ async function compile(configuration) {
 
     checkCrossLevelValidationConflicts(configuration);
 
-    const configurationDump = JSON.stringify(sanitizeConfigurationForLog(configuration), 0, 4);
+    const configurationDump = JSON.stringify(
+        sanitizeConfigurationForLog(configuration, stripSourceCredentials),
+        0,
+        4,
+    );
     consola.info(`Configuration: ${configurationDump}`);
 
     // Download all sources first. `RemoveModifiers` needs to see a `$badfilter`

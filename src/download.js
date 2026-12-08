@@ -2,23 +2,36 @@ const path = require('path');
 const {
     FiltersDownloader,
     redactErrorCredentials,
-    stripUrlCredentials,
 } = require('@adguard/filters-downloader');
-const { stripErrorCredentials, stripKnownUrlCredentials } = require('./utils');
+const {
+    stripErrorCredentials,
+    stripSourceValueCredentials,
+} = require('./utils');
 
 /**
- * Removes credentials from a known source for logs, headers, and errors.
+ * Removes credentials from a value that must be a download source.
  *
- * The strict local parser runs first to keep its existing handling of malformed
- * URLs and to scan the path of an absolute URL. The downloader's scheme-less
- * mode then covers local paths and values with path prefixes without running on
- * arbitrary rule text.
+ * The local strict parser scans the authority and the path of an absolute URL.
+ * The downloader's known-URL pass then covers a scheme-less value and a
+ * password that starts with whitespace. Both passes are needed: the local one
+ * keeps its handling of leading whitespace and a path segment, and the package
+ * one recognizes a value whose password a text-only pass would mistake for
+ * prose.
  *
  * @param {String} source - URL or local file path of the source.
  * @returns {String} the source without credentials.
  */
 function stripSourceCredentials(source) {
-    return stripUrlCredentials(stripKnownUrlCredentials(source), true);
+    const sanitized = stripSourceValueCredentials(source);
+
+    // The package pass is only needed while an `@` remains. Once the local
+    // pass has removed every `@`, no credential is left, and the package pass
+    // would be quadratic on a long path.
+    if (typeof sanitized !== 'string' || !sanitized.includes('@')) {
+        return sanitized;
+    }
+
+    return redactErrorCredentials(sanitized, source);
 }
 
 /**
@@ -35,7 +48,7 @@ function stripSourceCredentials(source) {
 function getSourceReplacements(source) {
     const sanitizedSource = stripSourceCredentials(source);
 
-    if (typeof source !== 'string' || sanitizedSource === source) {
+    if (sanitizedSource === source) {
         return [];
     }
 
