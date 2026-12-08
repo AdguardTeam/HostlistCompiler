@@ -41,12 +41,13 @@ In short:
 
 ## CI/CD
 
-| Workflow              | Trigger                                | Purpose                                                                  |
-| --------------------- | -------------------------------------- | ------------------------------------------------------------------------ |
-| `ci.yml`              | PRs and pushes to `master`             | Lint, test, build inside Docker; upload `hostlist-compiler.tgz` artifact |
-| `prepare-release.yml` | Manual (`workflow_dispatch` with tag)  | Open a release-bump PR that finalizes `CHANGELOG.md`                     |
-| `publish-release.yml` | PR merged to `master` or manual re-run | Tag, build, publish to npm, mirror, draft GitHub Release, notify Slack   |
-| `mirror.yml`          | Push to `master`                       | Mirror commits to `AdguardTeam/HostlistCompiler`                         |
+| Workflow                    | Trigger                                | Purpose                                                                                                          |
+| --------------------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `ci.yml`                    | PRs and pushes to `master`             | Lint, test, build inside Docker; upload `hostlist-compiler.tgz` artifact                                         |
+| `prepare-release.yml`       | Manual (`workflow_dispatch` with tag)  | Open a release-bump PR that finalizes `CHANGELOG.md`                                                             |
+| `publish-release.yml`       | PR merged to `master` or manual re-run | Tag, build, publish to npm, mirror, draft GitHub Release, notify Slack                                           |
+| `mirror.yml`                | Push to `master`                       | Mirror commits to `AdguardTeam/HostlistCompiler`                                                                 |
+| `cleanup-merged-branch.yml` | `pull_request: closed`                 | Delete the merged PR head branch except `release*`, `hotfix*`, `master`; `delete_branch_on_merge` stays disabled |
 
 A manual run of `prepare-release.yml` shows the requested tag in the Actions
 run list (for example, `Prepare release v3.0.0-beta.0`), so runs for different

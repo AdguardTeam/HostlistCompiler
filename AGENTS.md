@@ -81,7 +81,8 @@ inclusion/exclusion rules, and `!#include` directive resolution via
 │   ├── resources/              # Test fixture files
 │   └── transformations/        # Transformation-specific tests
 ├── examples/                   # Example configurations (sdn, energized, china, whitelist)
-├── .github/workflows/          # GitHub Actions CI (ci, mirror, prepare-release, publish-release)
+├── .github/workflows/          # GitHub Actions CI (ci, cleanup-merged-branch, mirror,
+│                               # prepare-release, publish-release)
 ├── Dockerfile                  # Multi-stage build: test-output / build-output targets
 ├── package.json                # Package manifest and scripts
 ├── jest.config.js              # Jest configuration
