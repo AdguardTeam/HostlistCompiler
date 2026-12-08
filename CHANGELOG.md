@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The `Validate` documentation now states which URL-level rules are discarded
   and how to keep the blocked domain in a compiled list. [#91]
-- Updated [@adguard/filters-downloader] to v4.0.0-beta.0. A scheme-less
+- Updated [@adguard/filters-downloader] to v4.0.0. A scheme-less
   `!#include` target with a `userinfo@host` shape now fails with a redacted
   error.
 - **Breaking:** `engines.node` is now
