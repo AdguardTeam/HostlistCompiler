@@ -28,6 +28,16 @@ describe('Download', () => {
             'https://example.org/dir/example.net/missing.txt?x=1#top',
         ],
         [
+            'the path after a leading space',
+            ' https://example.org/dir/user:secret@example.net/missing.txt',
+            ' https://example.org/dir/example.net/missing.txt',
+        ],
+        [
+            'the path after a leading tab',
+            '\thttps://example.org/dir/user:secret@example.net/missing.txt',
+            '\thttps://example.org/dir/example.net/missing.txt',
+        ],
+        [
             'a scheme-less value',
             'user:secret@example.invalid/list.txt',
             'example.invalid/list.txt',
@@ -45,6 +55,18 @@ describe('Download', () => {
         const source = 'https://example.org/dir/user@example.net/list.txt';
 
         expect(stripSourceCredentials(source)).toBe(source);
+    });
+
+    it('redacts path credentials from an error for a source with leading whitespace', async () => {
+        mock({});
+
+        const error = await download(' https://example.org/dir/user:secret@example.net/missing.txt')
+            .catch((ex) => ex);
+
+        expect(error.message).toContain('example.net/missing.txt');
+        expect(error.message).not.toContain('secret');
+        expect(error.path).not.toContain('secret');
+        expect(error.stack).not.toContain('secret');
     });
 
     it('downloads a remote URL source', async () => {

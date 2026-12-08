@@ -32,8 +32,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Credentials in the path of an absolute source URL are now removed from
-  `Start compiling` messages, `! Source:` headers, the configuration log, and
-  validation errors.
+  `Start compiling` messages, `! Source:` headers, the configuration log,
+  validation errors, and download errors. This also covers a source with
+  leading whitespace.
 - The `RemoveModifiers` transformation now keeps a line that contains only
   `@@` unchanged.
 - The `RemoveModifiers` transformation now removes `$frame` and

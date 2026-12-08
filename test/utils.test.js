@@ -1081,6 +1081,29 @@ describe('stripKnownUrlCredentials', () => {
         expect(utils.stripKnownUrlCredentials(url)).toBe(url);
     });
 
+    it.each([
+        [
+            'a space',
+            ' https://example.org/dir/user:secret@example.net/x',
+            ' https://example.org/dir/example.net/x',
+        ],
+        [
+            'a tab',
+            '\thttps://example.org/dir/user:secret@example.net/x',
+            '\thttps://example.org/dir/example.net/x',
+        ],
+    ])('strips path credentials after leading %s', (_, url, expected) => {
+        expect(utils.stripKnownUrlCredentials(url)).toBe(expected);
+    });
+
+    it('scans a long path when the credential is in the last segment', () => {
+        const longPath = '/x'.repeat(20000);
+        const url = `https://example.org${longPath}/user:secret@example.net/x`;
+        const expected = `https://example.org${longPath}/example.net/x`;
+
+        expect(utils.stripKnownUrlCredentials(url)).toBe(expected);
+    });
+
     it('returns a non-string value unchanged', () => {
         expect(utils.stripKnownUrlCredentials(undefined)).toBeUndefined();
         expect(utils.stripKnownUrlCredentials(null)).toBeNull();
@@ -1434,6 +1457,17 @@ describe('sanitizeConfigurationForLog', () => {
         const dump = JSON.stringify(utils.sanitizeConfigurationForLog(configuration), 0, 4);
 
         expect(dump).toContain('"source": "https://example.org/dir/example.net/list.txt"');
+        expect(dump).not.toContain('secret');
+    });
+
+    it('sanitizes a credentialed source path after a leading space in a rendered configuration', () => {
+        const configuration = {
+            sources: [{ source: ' https://example.org/dir/user:secret@example.net/list.txt' }],
+        };
+
+        const dump = JSON.stringify(utils.sanitizeConfigurationForLog(configuration), 0, 4);
+
+        expect(dump).toContain('"source": " https://example.org/dir/example.net/list.txt"');
         expect(dump).not.toContain('secret');
     });
 

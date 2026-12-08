@@ -49,10 +49,10 @@ const URL_AUTHORITY_TERMINATOR_REGEX = /[\s"'<>]/;
 const URL_PORT_REGEX = /(?<![^\s"'<>/:])(?:\[[0-9a-f:.]+\]|[^\s"'<>/:]+):\d+(?=[\s"'<>,.;:!?()[\]{}])/gi;
 
 /**
- * Regex to match the scheme and the authority of a URL at the start of a
- * value, up to its path.
+ * Regex to match optional leading whitespace, the scheme, and the authority of
+ * a URL at the start of a value, up to its path.
  */
-const URL_AUTHORITY_PREFIX_REGEX = /^(?:[a-z][a-z0-9+.-]*:)?\/\/[^/?#]*/i;
+const URL_AUTHORITY_PREFIX_REGEX = /^\s*(?:[a-z][a-z0-9+.-]*:)?\/\/[^/?#]*/i;
 
 /**
  * Regex to match the end of the path of a URL: its query or fragment.
@@ -1044,7 +1044,8 @@ function stripUrlCredentials(url) {
  * credential-shaped segment that the downloader puts in a path stays. A path
  * segment is scheme-less, so the function tries each position after a path
  * separator and parses the rest with a placeholder scheme. A file name without
- * a password colon, such as `user@example.txt`, stays unchanged.
+ * a password colon, such as `user@example.txt`, stays unchanged. Leading
+ * whitespace before the URL is kept.
  *
  * The scan stops before the query and the fragment, like the downloader's
  * known-URL parser.
@@ -1077,11 +1078,18 @@ function stripPathCredentials(value) {
 
     for (let index = 0; index < offsets.length; index += 1) {
         const offset = offsets[index];
-        const candidate = pathname.slice(offset);
-        const colonIndex = candidate.indexOf(':');
-        const atIndex = candidate.indexOf('@');
+        // Test only the current path segment. Searching the whole remainder
+        // makes every offset before a late credential qualify and turns the
+        // scan quadratic on a long separator-heavy path.
+        const segmentEnd = index + 1 < offsets.length
+            ? offsets[index + 1] - 1
+            : pathname.length;
+        const segment = pathname.slice(offset, segmentEnd);
+        const colonIndex = segment.indexOf(':');
+        const atIndex = segment.indexOf('@');
 
         if (colonIndex !== -1 && atIndex !== -1 && colonIndex < atIndex) {
+            const candidate = pathname.slice(offset);
             const placeholderValue = `${PATH_CREDENTIALS_PLACEHOLDER}${candidate}`;
             const stripped = stripUrlCredentialsWithMode(
                 placeholderValue,
