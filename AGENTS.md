@@ -196,19 +196,18 @@ Transformation pipeline (src/transformations/transform.js)
     ↓
 Transformations (src/transformations/*.js)
     ↓
-Rule parsing (src/rule.js)   Filtering (src/filter.js)   Utilities (src/utils.js)
+Rule parsing (src/rule.js)   Filtering (src/filter.js)   Central download layer (src/download.js)
     ↓
-Central download layer (src/download.js)
-    (used by compile-source.js, filter.js, index.js, and validation-conflicts.js)
+Utilities (src/utils.js)
     ↓
 @adguard/filters-downloader (external package, downloads sources and includes)
 ```
 
 Each layer may call the layers below it; no layer depends on a layer above it.
-`utils.js` depends on `lodash`, and `download.js` depends on `utils.js` and
-`@adguard/filters-downloader`. `download.js` is the only module that imports the
-package and re-exports `redactErrorCredentials()` for the CLI. Neither module
-imports a higher layer, and there are no circular dependencies.
+`utils.js` depends on `lodash` only. `download.js` depends on `utils.js` and
+`@adguard/filters-downloader`, and re-exports `redactErrorCredentials()` for the
+CLI. Neither module imports a higher layer, and there are no circular
+dependencies.
 
 Universal design principles the codebase should follow:
 
@@ -278,14 +277,17 @@ Universal design principles the codebase should follow:
   a header, a log, or an error message. Sanitize the object graph and the
   rendered form: `JSON.stringify`, `better-ajv-errors` output, and
   `cause`/`errors` chains. The sanitizers live in the local parsers in
-  `src/utils.js`, in `stripSourceCredentials()` in `src/download.js`, and in the
-  package helpers that `src/download.js` re-exports. For download and CLI error
-  chains, call `redactErrorCredentials(error, source)` first, passing the
-  original source (or a list of known replacements) as the second argument,
-  then call the local `stripErrorCredentials()`; no further pass over the result
-  is needed. Use `stripSourceCredentials()` for known source display values,
-  `sanitizeConfigurationForLog()` for a configuration dump or a validation
-  error, `stripKnownUrlCredentials()` for other URL values, and
+  `src/utils.js`, in `stripSourceCredentials()` in `src/download.js`, and in
+  `redactErrorCredentials()` from `@adguard/filters-downloader`, which
+  `src/download.js` re-exports. For download error chains, call
+  `redactErrorCredentials(error, source)` first, passing the original source (or
+  a list of known replacements) as the second argument, then call the local
+  `stripErrorCredentials()`; for the CLI error chain, call
+  `redactErrorCredentials(error)` without a source. No further pass over the
+  result is needed. Use `stripSourceCredentials()` for known source display
+  values and pass it as the second argument to `sanitizeConfigurationForLog()`
+  so a source field in a configuration dump matches the header. Use
+  `stripKnownUrlCredentials()` for other URL values and
   `stripUrlValueCredentials()` for free text. Do not re-scan an already rendered
   document: a path-less URL can make the text up to a later `@` look like
   userinfo.
