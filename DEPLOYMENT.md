@@ -88,7 +88,7 @@ or message queue dependencies. The only infrastructure requirement is:
 Remote sources are downloaded over HTTP or HTTPS with the Node.js native
 `fetch` (inside `@adguard/filters-downloader`), and the downloaded content is
 compiled entirely in memory — nothing is persisted between runs. The Docker
-base image (`adguard/node-ssh:22.23--0`) includes everything else needed to
+base image (`adguard/node-ssh:22.23--1`) includes everything else needed to
 run the CLI.
 
 ## Logging
@@ -135,13 +135,13 @@ CLI exits with code 1; when used as a library, errors are surfaced as thrown
 
 ## Docker Build
 
-The `Dockerfile` uses multi-stage builds based on `adguard/node-ssh:22.23--0`
-(Node.js 22, pnpm 10 from the base image; the exact pnpm version is pinned in
-the `engines` field of `package.json`):
+The `Dockerfile` uses multi-stage builds based on `adguard/node-ssh:22.23--1`
+(Node.js 22, pnpm 12.26.0 from the base image; the exact pnpm version is pinned
+in the `engines` field of `package.json`):
 
 | Stage                    | Purpose           | Key Steps                                                                        |
 | ------------------------ | ----------------- | -------------------------------------------------------------------------------- |
-| `base`                   | Shared foundation | Node.js 22, pnpm 10 (from base image), `npm_config_store_dir=/pnpm-store`        |
+| `base`                   | Shared foundation | Node.js 22, pnpm 12.26.0 (from base image), `pnpm_config_store_dir=/pnpm-store`  |
 | `deps`                   | Dependency cache  | `pnpm install --frozen-lockfile --prefer-offline --ignore-scripts`               |
 | `source`                 | Full source       | Copies project files over `deps`                                                 |
 | `test` / `test-output`   | CI validation     | `pnpm lint && pnpm test`; `test-output` exports the passed-gate marker           |

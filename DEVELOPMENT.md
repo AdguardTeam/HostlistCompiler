@@ -35,8 +35,8 @@ Hostlist Compiler. For code guidelines and architectural decisions, see [AGENTS.
 
 - **Node.js 22.23.5 or newer** — required by the `engines` field in `package.json`; the CI pipeline and the
   Docker image build with Node 22. Node.js 23.x is not supported by `@adguard/filters-downloader` 3.x.
-- **pnpm 10.x** — required by the `engines` field in `package.json` (use the exact version pinned there if pnpm
-  reports a mismatch). Install with `npm install -g pnpm@10`.
+- **pnpm 12.26.0** — required by the `engines` field in `package.json` (use the exact version pinned there if pnpm
+  reports a mismatch). Install with `npm install -g pnpm@12.26.0`.
 - **Git** — for cloning the repository and managing branches.
 
 ## Getting Started
@@ -263,7 +263,7 @@ The `engines` field in `package.json` requires a specific pnpm version. If pnpm 
 the required version:
 
 ```bash
-npm install -g pnpm@10
+npm install -g pnpm@12.26.0
 ```
 
 ## Additional Resources
