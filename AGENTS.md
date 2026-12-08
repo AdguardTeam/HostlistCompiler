@@ -337,11 +337,8 @@ Universal design principles the codebase should follow:
   outdated version numbers from memory or other projects.
 - **Record prerelease exceptions** — a prerelease pin is allowed only when the
   stable release lacks an API that the change needs, and the exception MUST be
-  recorded here with its follow-up. `@adguard/filters-downloader` is pinned to
-  `4.0.0-beta.0` because the credential-redaction helpers used by the
-  sanitizers exist only in 4.x. Move the pin to `4.0.0` when it is published and
-  revisit the `engines.node` range then; do not widen the range locally to cover
-  versions that the dependency excludes.
+  recorded here with its follow-up. Do not widen the local `engines.node` range
+  to cover versions that the dependency excludes.
 - **Acknowledge the library-side trade-off** — exact pins favor reproducibility
   but hurt library consumers: duplicates of the same dependency may be
   installed alongside their own ranges, and transitive patches only arrive with
