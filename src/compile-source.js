@@ -1,9 +1,8 @@
 const _ = require('lodash');
 const consola = require('consola');
-const { download } = require('./download');
+const { download, stripSourceCredentials } = require('./download');
 const ruleUtils = require('./rule');
 const { transform } = require('./transformations/transform');
-const { stripKnownUrlCredentials } = require('./utils');
 const { checkIncompatibleValidationTransformations } = require('./validation-conflicts');
 
 /**
@@ -45,7 +44,7 @@ function isEmptySource(rules) {
  * @param {ListSource} source - source configuration.
  */
 function warnEmptySource(source) {
-    consola.warn(`Source ${stripKnownUrlCredentials(source.source)} is empty and is skipped`);
+    consola.warn(`Source ${stripSourceCredentials(source.source)} is empty and is skipped`);
 }
 
 /**
@@ -55,7 +54,7 @@ function warnEmptySource(source) {
  * @returns {Promise<Array<string>>} downloaded rules.
  */
 async function downloadSource(source) {
-    consola.info(`Start compiling ${stripKnownUrlCredentials(source.source)}`);
+    consola.info(`Start compiling ${stripSourceCredentials(source.source)}`);
     const rules = await download(source.source);
     consola.info(`Original length is ${rules.length}`);
     return rules;

@@ -1,5 +1,6 @@
 /* eslint-disable class-methods-use-this, max-classes-per-file */
 const utils = require('../src/utils');
+const { stripSourceCredentials } = require('../src/download');
 const configurationSchema = require('../src/schemas/configuration.schema');
 
 const { Wildcard } = utils;
@@ -1061,9 +1062,124 @@ describe('stripKnownUrlCredentials', () => {
             .toBe('https://example.com');
     });
 
+    it('keeps a path file name with an at sign but no password', () => {
+        const url = 'https://example.org/dir/user@example.net/list.txt';
+
+        expect(utils.stripKnownUrlCredentials(url)).toBe(url);
+    });
+
+    it('does not scan a credential-shaped query or fragment in a known URL', () => {
+        const url = 'https://example.org/?q=user:secret@example.net';
+
+        expect(utils.stripKnownUrlCredentials(url)).toBe(url);
+    });
+
+    it('does not scan a credential-shaped path in a known URL', () => {
+        // A path segment is usually a file name, not userinfo, so the
+        // authority-only parser keeps it. Source values use
+        // `stripSourceCredentials()` and scan the path.
+        const url = 'https://commons.wikimedia.org/wiki/File:Logo@2x.png';
+
+        expect(utils.stripKnownUrlCredentials(url)).toBe(url);
+    });
+
+    it('does not scan credential-shaped path segments in a known URL', () => {
+        const url = 'https://example.org/dir/user:secret@example.net/missing.txt';
+
+        expect(utils.stripKnownUrlCredentials(url)).toBe(url);
+    });
+
     it('returns a non-string value unchanged', () => {
         expect(utils.stripKnownUrlCredentials(undefined)).toBeUndefined();
         expect(utils.stripKnownUrlCredentials(null)).toBeNull();
+    });
+});
+
+describe('stripSourceValueCredentials', () => {
+    it.each([
+        [
+            'the authority',
+            'https://user:secret@example.org/list.txt',
+            'https://example.org/list.txt',
+        ],
+        [
+            'the path',
+            'https://example.org/dir/user:secret@example.net/missing.txt',
+            'https://example.org/dir/example.net/missing.txt',
+        ],
+        [
+            'the path with a query and a fragment',
+            'https://example.org/dir/user:secret@example.net/missing.txt?x=1#top',
+            'https://example.org/dir/example.net/missing.txt?x=1#top',
+        ],
+        [
+            'the path after a leading space',
+            ' https://example.org/dir/user:secret@example.net/x',
+            ' https://example.org/dir/example.net/x',
+        ],
+        [
+            'the path after a leading tab',
+            '\thttps://example.org/dir/user:secret@example.net/x',
+            '\thttps://example.org/dir/example.net/x',
+        ],
+        [
+            'a local path',
+            '/tmp/dir/user:secret@example.org/list.txt',
+            '/tmp/dir/example.org/list.txt',
+        ],
+        [
+            'a path with a username that contains @',
+            'https://example.org/dir/email@example.com:secret@example.net/x',
+            'https://example.org/dir/example.net/x',
+        ],
+        [
+            'a path with a backslash separator',
+            'https://host\\dir\\user:secret@host\\file',
+            'https://host\\dir\\host\\file',
+        ],
+        [
+            'a path after a single slash',
+            'https:/host/dir/user:secret@host/file',
+            'https:/host/dir/host/file',
+        ],
+        [
+            'a path after a single slash and a file scheme',
+            'file:/dir/user:secret@host/file',
+            'file:/dir/host/file',
+        ],
+        [
+            'two credentials in one path',
+            'https://example.org/user:a@host/dir/user:b@host/file',
+            'https://example.org/host/dir/host/file',
+        ],
+    ])('removes credentials from %s of a source', (_, source, sanitized) => {
+        expect(utils.stripSourceValueCredentials(source)).toBe(sanitized);
+    });
+
+    it('leaves a scheme-less value for the package pass', () => {
+        expect(utils.stripSourceValueCredentials('user:secret@example.org/list.txt'))
+            .toBe('user:secret@example.org/list.txt');
+    });
+
+    it('keeps a path file name with an at sign but no password', () => {
+        const source = 'https://example.org/dir/user@example.net/list.txt';
+
+        expect(utils.stripSourceValueCredentials(source)).toBe(source);
+    });
+
+    it('scans a long path in linear time when the credential is in the last segment', () => {
+        const longPath = '/x'.repeat(20000);
+        const url = `https://example.org${longPath}/user:secret@example.net/x`;
+        const expected = `https://example.org${longPath}/example.net/x`;
+        const start = process.hrtime.bigint();
+
+        const sanitized = utils.stripSourceValueCredentials(url);
+
+        const elapsedMs = Number(process.hrtime.bigint() - start) / 1e6;
+        expect(sanitized).toBe(expected);
+        // The previous whole-remainder scan was quadratic: this input took
+        // about 30 seconds, so a generous bound still catches a regression.
+        expect(elapsedMs).toBeLessThan(1000);
     });
 });
 
@@ -1084,7 +1200,7 @@ describe('stripConfigurationCredentials', () => {
             ],
         };
 
-        const sanitized = utils.stripConfigurationCredentials(configuration);
+        const sanitized = utils.stripConfigurationCredentials(configuration, stripSourceCredentials);
 
         expect(sanitized).not.toBe(configuration);
         expect(sanitized).not.toEqual(configuration);
@@ -1112,7 +1228,7 @@ describe('stripConfigurationCredentials', () => {
             ],
         };
 
-        const sanitized = utils.stripConfigurationCredentials(configuration);
+        const sanitized = utils.stripConfigurationCredentials(configuration, stripSourceCredentials);
 
         expect(sanitized.homepage).toBe('https://example.org/');
         expect(sanitized.sources[0].source).toBe('https://example.org/list.txt');
@@ -1133,7 +1249,7 @@ describe('stripConfigurationCredentials', () => {
             inclusions_sources: 'https://user:p@s s@example.org/inclusions.txt',
         };
 
-        const sanitized = utils.stripConfigurationCredentials(configuration);
+        const sanitized = utils.stripConfigurationCredentials(configuration, stripSourceCredentials);
 
         expect(sanitized.homepage).toBe('https://example.org');
         expect(sanitized.sources[0].source).toBe('https://example.org/list.txt');
@@ -1155,7 +1271,7 @@ describe('stripConfigurationCredentials', () => {
             ],
         };
 
-        const sanitized = utils.stripConfigurationCredentials(configuration);
+        const sanitized = utils.stripConfigurationCredentials(configuration, stripSourceCredentials);
 
         expect(sanitized.homepage).toBe('https://example.org');
         expect(sanitized.sources[0].source).toBe('https://example.org');
@@ -1169,7 +1285,7 @@ describe('stripConfigurationCredentials', () => {
             description: 'https://example.org:8080 by admin@example.com',
         };
 
-        const sanitized = utils.stripConfigurationCredentials(configuration);
+        const sanitized = utils.stripConfigurationCredentials(configuration, stripSourceCredentials);
 
         expect(sanitized.description).toBe(configuration.description);
     });
@@ -1179,7 +1295,7 @@ describe('stripConfigurationCredentials', () => {
             description: 'Mirror at https://example.org:8080, contact admin@example.com',
         };
 
-        const sanitized = utils.stripConfigurationCredentials(configuration);
+        const sanitized = utils.stripConfigurationCredentials(configuration, stripSourceCredentials);
 
         expect(sanitized.description).toBe(configuration.description);
     });
@@ -1189,7 +1305,7 @@ describe('stripConfigurationCredentials', () => {
             description: 'https://example.org team: contact@example.com',
         };
 
-        const sanitized = utils.stripConfigurationCredentials(configuration);
+        const sanitized = utils.stripConfigurationCredentials(configuration, stripSourceCredentials);
 
         expect(sanitized.description).toBe(configuration.description);
     });
@@ -1199,7 +1315,7 @@ describe('stripConfigurationCredentials', () => {
             description: 'Mirror https://John Smith: secret@example.org',
         };
 
-        const sanitized = utils.stripConfigurationCredentials(configuration);
+        const sanitized = utils.stripConfigurationCredentials(configuration, stripSourceCredentials);
 
         expect(sanitized.description).toBe('Mirror https://example.org');
     });
@@ -1209,7 +1325,7 @@ describe('stripConfigurationCredentials', () => {
             description: 'Mirror https://user:1234, secret@example.org/list.txt',
         };
 
-        const sanitized = utils.stripConfigurationCredentials(configuration);
+        const sanitized = utils.stripConfigurationCredentials(configuration, stripSourceCredentials);
 
         expect(sanitized.description).toBe('Mirror https://example.org/list.txt');
     });
@@ -1228,7 +1344,7 @@ describe('stripConfigurationCredentials', () => {
             unknownLiteralAt: 'https://user:p@s s@example.org',
         };
 
-        const sanitized = utils.stripConfigurationCredentials(configuration);
+        const sanitized = utils.stripConfigurationCredentials(configuration, stripSourceCredentials);
 
         expect(sanitized.sources[0].url).toBe('https://example.org');
         expect(sanitized.unknown).toBe('https://example.org/list.txt');
@@ -1245,7 +1361,7 @@ describe('stripConfigurationCredentials', () => {
             },
         };
 
-        const sanitized = utils.stripConfigurationCredentials(configuration);
+        const sanitized = utils.stripConfigurationCredentials(configuration, stripSourceCredentials);
 
         expect(sanitized.unknown.nested).toEqual(['https://example.org']);
     });
@@ -1256,7 +1372,7 @@ describe('stripConfigurationCredentials', () => {
             'https://user:p"s@example.org/other.txt': 'value',
         };
 
-        const sanitized = utils.stripConfigurationCredentials(configuration);
+        const sanitized = utils.stripConfigurationCredentials(configuration, stripSourceCredentials);
 
         expect(sanitized['https://example.org/key.txt']).toBe('value');
         expect(sanitized['https://example.org/other.txt']).toBe('value');
@@ -1270,7 +1386,7 @@ describe('stripConfigurationCredentials', () => {
             'https:John Smith:pa ss@example.org': 'value',
         };
 
-        const sanitized = utils.stripConfigurationCredentials(configuration);
+        const sanitized = utils.stripConfigurationCredentials(configuration, stripSourceCredentials);
 
         expect(sanitized).toEqual({ 'https:example.org': 'value' });
         expect(configuration['https:John Smith:pa ss@example.org']).toBe('value');
@@ -1289,7 +1405,7 @@ describe('stripConfigurationCredentials', () => {
             ],
         };
 
-        const sanitized = utils.stripConfigurationCredentials(configuration);
+        const sanitized = utils.stripConfigurationCredentials(configuration, stripSourceCredentials);
 
         expect(sanitized).toEqual({
             homepage: ['https://example.org/'],
@@ -1311,7 +1427,7 @@ describe('stripConfigurationCredentials', () => {
             sources: ['https://user:p s s@example.org/source.txt'],
         };
 
-        const sanitized = utils.stripConfigurationCredentials(configuration);
+        const sanitized = utils.stripConfigurationCredentials(configuration, stripSourceCredentials);
 
         expect(sanitized.sources).toEqual(['https://example.org/source.txt']);
         expect(configuration.sources[0]).toBe('https://user:p s s@example.org/source.txt');
@@ -1322,7 +1438,7 @@ describe('stripConfigurationCredentials', () => {
             description: 'https://example.org is maintained by user@example.com',
         };
 
-        const sanitized = utils.stripConfigurationCredentials(configuration);
+        const sanitized = utils.stripConfigurationCredentials(configuration, stripSourceCredentials);
 
         expect(sanitized.description).toBe(configuration.description);
     });
@@ -1338,7 +1454,7 @@ describe('stripConfigurationCredentials', () => {
             sources: [new Source('https://user:secret@example.org/list.txt')],
         };
 
-        const sanitized = utils.stripConfigurationCredentials(configuration);
+        const sanitized = utils.stripConfigurationCredentials(configuration, stripSourceCredentials);
 
         expect(sanitized.sources[0].source).toBe('https://example.org/list.txt');
         expect(configuration.sources[0].source).toBe('https://user:secret@example.org/list.txt');
@@ -1354,7 +1470,7 @@ describe('stripConfigurationCredentials', () => {
         }
 
         const configuration = new Configuration();
-        const sanitized = utils.stripConfigurationCredentials(configuration);
+        const sanitized = utils.stripConfigurationCredentials(configuration, stripSourceCredentials);
 
         expect(sanitized).toBeInstanceOf(Configuration);
         expect(sanitized.sources[0].source).toBe('https://example.org/list.txt');
@@ -1363,6 +1479,11 @@ describe('stripConfigurationCredentials', () => {
 });
 
 describe('sanitizeConfigurationForLog', () => {
+    it('requires a source sanitizer', () => {
+        expect(() => utils.sanitizeConfigurationForLog({})).toThrow(TypeError);
+        expect(() => utils.stripConfigurationCredentials({})).toThrow(TypeError);
+    });
+
     it('does not change a configuration with a path-less URL and a later email', () => {
         // Re-scanning the rendered document treated the text between the
         // path-less homepage and the email as userinfo. The description key
@@ -1373,7 +1494,7 @@ describe('sanitizeConfigurationForLog', () => {
             sources: [{ source: 'list.txt' }],
         };
 
-        const sanitized = utils.sanitizeConfigurationForLog(configuration);
+        const sanitized = utils.sanitizeConfigurationForLog(configuration, stripSourceCredentials);
         const dump = JSON.stringify(sanitized, 0, 4);
 
         expect(dump).toBe(JSON.stringify(configuration, 0, 4));
@@ -1386,7 +1507,7 @@ describe('sanitizeConfigurationForLog', () => {
             sources: [{ source: 'lists/a.txt' }],
         };
 
-        const dump = JSON.stringify(utils.sanitizeConfigurationForLog(configuration), 0, 4);
+        const dump = JSON.stringify(utils.sanitizeConfigurationForLog(configuration, stripSourceCredentials), 0, 4);
 
         expect(dump).toBe(JSON.stringify(configuration, 0, 4));
     });
@@ -1398,11 +1519,69 @@ describe('sanitizeConfigurationForLog', () => {
             sources: [{ source: 'https://user:secret@example.org/list.txt' }],
         };
 
-        const dump = JSON.stringify(utils.sanitizeConfigurationForLog(configuration), 0, 4);
+        const dump = JSON.stringify(utils.sanitizeConfigurationForLog(configuration, stripSourceCredentials), 0, 4);
 
         expect(dump).toContain('"homepage": "https://example.org"');
         expect(dump).toContain('"@@||good.example^"');
         expect(dump).toContain('"source": "https://example.org/list.txt"');
+        expect(dump).not.toContain('secret');
+    });
+
+    it('sanitizes a credential-shaped path in a source but not in a homepage', () => {
+        const configuration = {
+            homepage: 'https://commons.wikimedia.org/wiki/File:Logo@2x.png',
+            sources: [{ source: 'https://commons.wikimedia.org/wiki/File:Logo@2x.png' }],
+        };
+
+        const dump = JSON.stringify(utils.sanitizeConfigurationForLog(configuration, stripSourceCredentials), 0, 4);
+
+        // A path `name@` is usually a file name, so only a source value scans
+        // it.
+        expect(dump).toContain('"homepage": "https://commons.wikimedia.org/wiki/File:Logo@2x.png"');
+        expect(dump).toContain('"source": "https://commons.wikimedia.org/wiki/2x.png"');
+    });
+
+    it('sanitizes a scheme-less source in a rendered configuration', () => {
+        const configuration = {
+            sources: [{ source: 'user:secret@example.org/list.txt' }],
+        };
+
+        const dump = JSON.stringify(utils.sanitizeConfigurationForLog(configuration, stripSourceCredentials), 0, 4);
+
+        expect(dump).toContain('"source": "example.org/list.txt"');
+        expect(dump).not.toContain('secret');
+    });
+
+    it('sanitizes a scheme-less source password that starts with whitespace', () => {
+        const configuration = {
+            sources: [{ source: 'user: secret@example.org/list.txt' }],
+        };
+
+        const dump = JSON.stringify(utils.sanitizeConfigurationForLog(configuration, stripSourceCredentials), 0, 4);
+
+        expect(dump).toContain('"source": "example.org/list.txt"');
+        expect(dump).not.toContain('secret');
+    });
+
+    it('sanitizes a credentialed source path in a rendered configuration', () => {
+        const configuration = {
+            sources: [{ source: 'https://example.org/dir/user:secret@example.net/list.txt' }],
+        };
+
+        const dump = JSON.stringify(utils.sanitizeConfigurationForLog(configuration, stripSourceCredentials), 0, 4);
+
+        expect(dump).toContain('"source": "https://example.org/dir/example.net/list.txt"');
+        expect(dump).not.toContain('secret');
+    });
+
+    it('sanitizes a credentialed source path after a leading space in a rendered configuration', () => {
+        const configuration = {
+            sources: [{ source: ' https://example.org/dir/user:secret@example.net/list.txt' }],
+        };
+
+        const dump = JSON.stringify(utils.sanitizeConfigurationForLog(configuration, stripSourceCredentials), 0, 4);
+
+        expect(dump).toContain('"source": " https://example.org/dir/example.net/list.txt"');
         expect(dump).not.toContain('secret');
     });
 
@@ -1420,7 +1599,7 @@ describe('sanitizeConfigurationForLog', () => {
             sources: [{ source: 'https://example.org/list.txt' }],
         };
 
-        const dump = JSON.stringify(utils.sanitizeConfigurationForLog(configuration));
+        const dump = JSON.stringify(utils.sanitizeConfigurationForLog(configuration, stripSourceCredentials));
 
         expect(dump).toContain('"homepage":"https://example.org/"');
         expect(dump).toContain('"description":"https://example.org/serialized.txt"');
@@ -1437,7 +1616,7 @@ describe('sanitizeConfigurationForLog', () => {
             }
         }
 
-        const dump = JSON.stringify(utils.sanitizeConfigurationForLog(new Configuration()));
+        const dump = JSON.stringify(utils.sanitizeConfigurationForLog(new Configuration(), stripSourceCredentials));
 
         expect(dump).toContain('"https://example.org/key.txt":"value"');
         expect(dump).not.toContain('secret');
@@ -1448,7 +1627,7 @@ describe('sanitizeConfigurationForLog', () => {
             homepage: new URL('https://user:secret@example.org/'),
         };
 
-        utils.sanitizeConfigurationForLog(configuration);
+        utils.sanitizeConfigurationForLog(configuration, stripSourceCredentials);
 
         expect(configuration.homepage.href).toBe('https://user:secret@example.org/');
     });
@@ -1487,16 +1666,6 @@ describe('stripErrorCredentials', () => {
         expect(error.errors).toEqual(['aggregate https://example.net/aggregate.txt']);
     });
 
-    it('applies exact replacements before the generic scan', () => {
-        const raw = 'https:///user:p@s s@example.invalid/list.txt';
-        const sanitized = 'https:///example.invalid/list.txt';
-        const error = new Error(`Failed to request url '${raw}'`);
-
-        utils.stripErrorCredentials(error, [[raw, sanitized]]);
-
-        expect(error.message).toBe(`Failed to request url '${sanitized}'`);
-    });
-
     it('returns primitive values unchanged', () => {
         expect(utils.stripErrorCredentials('https://user:secret@example.org/')).toBe('https://user:secret@example.org/');
         expect(utils.stripErrorCredentials(undefined)).toBeUndefined();
@@ -1531,7 +1700,7 @@ describe('stripConfigurationCredentials with nested URLs', () => {
             ],
         };
 
-        const sanitized = utils.stripConfigurationCredentials(configuration);
+        const sanitized = utils.stripConfigurationCredentials(configuration, stripSourceCredentials);
 
         expect(sanitized.homepage).toBe('https://proxy.example.org/fetch?u=https://raw.example.org/list.txt');
         expect(sanitized.sources[0].source).toBe(

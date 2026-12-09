@@ -49,6 +49,29 @@ const URL_AUTHORITY_TERMINATOR_REGEX = /[\s"'<>]/;
 const URL_PORT_REGEX = /(?<![^\s"'<>/:])(?:\[[0-9a-f:.]+\]|[^\s"'<>/:]+):\d+(?=[\s"'<>,.;:!?()[\]{}])/gi;
 
 /**
+ * Regex to match optional leading whitespace, the scheme, and the slashes or
+ * backslashes that start the authority of a URL at the start of a value, up to
+ * its path or a backslash separator.
+ */
+const URL_AUTHORITY_PREFIX_REGEX = /^\s*(?:[a-z][a-z0-9+.-]*:)?[\\/]+[^\\/?#]*/i;
+
+/**
+ * Regex to split a URL path into segments and keep the separators.
+ */
+const URL_PATH_SEGMENT_REGEX = /([/\\])/;
+
+/**
+ * Regex to match the end of the path of a URL: its query or fragment.
+ */
+const URL_PATH_END_REGEX = /[?#]/;
+
+/**
+ * Placeholder scheme used to parse a scheme-less path segment as a URL
+ * authority.
+ */
+const PATH_CREDENTIALS_PLACEHOLDER = 'http://';
+
+/**
  * Modes for the authority parser.
  *
  * `VALUE` treats the text before the first `@` as userinfo only when it looks
@@ -1021,8 +1044,75 @@ function stripUrlCredentials(url) {
 }
 
 /**
+ * Removes credentials from a `name:value@host` segment in the path of a URL.
+ *
+ * `stripUrlCredentials()` does not scan the path of an absolute URL, so a
+ * credential-shaped segment that the downloader puts in a path stays. A path
+ * segment is scheme-less, so the function parses each segment after a path
+ * separator with a placeholder scheme. A file name without a password colon,
+ * such as `user@example.txt`, stays unchanged. Leading whitespace before the
+ * URL is kept.
+ *
+ * The scan stops before the query and the fragment, like the downloader's
+ * known-URL parser. A username can contain `@`, so the last `@` separates the
+ * userinfo from the host.
+ *
+ * @param {String} value - the URL value after the authority scan.
+ * @returns {String} the value without credentials in the path.
+ */
+function stripPathCredentials(value) {
+    const authority = URL_AUTHORITY_PREFIX_REGEX.exec(value);
+
+    if (authority === null || !value.includes('@')) {
+        return value;
+    }
+
+    const remainder = value.slice(authority[0].length);
+    const pathEnd = remainder.search(URL_PATH_END_REGEX);
+    const pathname = pathEnd === -1 ? remainder : remainder.slice(0, pathEnd);
+    const suffix = pathEnd === -1 ? '' : remainder.slice(pathEnd);
+
+    if (!pathname.includes('@')) {
+        return value;
+    }
+
+    let changed = false;
+    const segments = pathname.split(URL_PATH_SEGMENT_REGEX).map((segment) => {
+        if (segment === '/' || segment === '\\') {
+            return segment;
+        }
+
+        const colonIndex = segment.indexOf(':');
+        const atIndex = segment.lastIndexOf('@');
+
+        if (colonIndex === -1 || atIndex === -1 || colonIndex > atIndex) {
+            return segment;
+        }
+
+        const placeholderValue = `${PATH_CREDENTIALS_PLACEHOLDER}${segment}`;
+        const stripped = stripUrlCredentialsWithMode(
+            placeholderValue,
+            URL_AUTHORITY_MODE.STRICT,
+        );
+
+        if (stripped === placeholderValue) {
+            return segment;
+        }
+
+        changed = true;
+        return stripped.slice(PATH_CREDENTIALS_PLACEHOLDER.length);
+    });
+
+    if (!changed) {
+        return value;
+    }
+
+    return value.slice(0, authority[0].length) + segments.join('') + suffix;
+}
+
+/**
  * Removes the userinfo component from every URL in a value that must be a URL,
- * such as `source` or `homepage`.
+ * such as `homepage`, a configuration key, or a value under an unknown key.
  *
  * Unlike `stripUrlCredentials()`, this function has no prose guard. It treats
  * everything before the last `@` in the authority as userinfo, like the
@@ -1030,6 +1120,12 @@ function stripUrlCredentials(url) {
  * contains `?` or `#`: the authority ends before the at sign there, so the
  * normal strict scan cannot see it. Use this function for known URL values,
  * where a quote or a space in the username must not hide the password.
+ *
+ * The function does not scan the path: an `@` in a path is usually a file
+ * name, for example `File:Logo@2x.png`, not a credential. Use
+ * `stripSourceCredentials()` for a source value, where the downloader can put
+ * a credential-shaped segment in a path, for example for a resolved
+ * `!#include` target.
  *
  * A single-label host with a port and an at sign in the query but no path is
  * lexically identical to a digit-first password. The password form wins, so
@@ -1043,6 +1139,26 @@ function stripUrlCredentials(url) {
  */
 function stripKnownUrlCredentials(url) {
     return stripUrlCredentialsWithMode(url, URL_AUTHORITY_MODE.STRICT);
+}
+
+/**
+ * Removes credentials from the authority and the path of a value that must be
+ * a download source.
+ *
+ * This is the local part of `stripSourceCredentials()` in `src/download.js`.
+ * It scans the authority and the path of an absolute URL, including a path
+ * that uses a backslash or a single slash after the scheme. The download layer
+ * adds the package pass, which covers a scheme-less value and a password that
+ * starts with whitespace, for example `user: pa ss@example.org/filter.txt`.
+ * The package has an internal known-URL parser but does not export it; remove
+ * this copy when it does.
+ *
+ * @param {String} source - URL or local file path of the source.
+ * @returns {String} the source without the credentials that the local parser
+ * recognizes.
+ */
+function stripSourceValueCredentials(source) {
+    return stripPathCredentials(stripKnownUrlCredentials(source));
 }
 
 /**
@@ -1061,8 +1177,9 @@ function stripKnownUrlCredentials(url) {
  * scanner also covers any text after the first URL, so prefixed values such as
  * `See https://user:password@example.org/` are sanitized too.
  *
- * Use `stripKnownUrlCredentials()` for values that must be a URL, because that
- * function has no prose guard and strips exactly what the downloader treats as
+ * Use `stripKnownUrlCredentials()` for other values that must be a URL, and
+ * `stripSourceCredentials()` for a download source, because those functions
+ * have no prose guard and strip exactly what the downloader treats as
  * userinfo.
  *
  * @param {String} url - string to sanitize.
@@ -1103,72 +1220,44 @@ function stripUrlValueCredentials(url) {
 }
 
 /**
- * Replaces known raw values in a string and then removes URL credentials.
- *
- * The replacement runs first because a password can contain a literal `@`
- * followed by whitespace. The scanner uses the first `@` with a prose guard, so
- * it can leave the rest of such a password in the text. A caller that knows the
- * exact source URL can sanitize it with the strict parser before the scanner
- * runs.
- *
- * @param {String} value - the string to sanitize.
- * @param {Array<Array<String>>} replacements - pairs of a raw value and its
- * sanitized replacement.
- * @returns {String} the sanitized string.
- */
-function sanitizeErrorString(value, replacements) {
-    let result = value;
-
-    replacements.forEach(([raw, sanitized]) => {
-        if (_.isString(raw) && raw !== sanitized) {
-            result = result.split(raw).join(sanitized);
-        }
-    });
-
-    return stripUrlCredentials(result);
-}
-
-/**
  * Removes URL credentials from an error and its `cause` and `errors` chains.
  * The error is modified in place, so its type and stack location are
  * preserved.
  *
  * @param {*} error - the error to sanitize.
- * @param {Array<Array<String>>} [replacements] - pairs of a raw value and its
- * sanitized replacement, applied before the generic scan.
  * @param {WeakSet<Object>} [seen] - objects that have already been visited.
  * @returns {*} the sanitized error.
  */
-function stripErrorCredentials(error, replacements = [], seen = new WeakSet()) {
+function stripErrorCredentials(error, seen = new WeakSet()) {
     if (!_.isObject(error) || seen.has(error)) {
         return error;
     }
     seen.add(error);
 
     if (_.isString(error.message)) {
-        Object.assign(error, { message: sanitizeErrorString(error.message, replacements) });
+        Object.assign(error, { message: stripUrlCredentials(error.message) });
     }
     if (_.isString(error.stack)) {
-        Object.assign(error, { stack: sanitizeErrorString(error.stack, replacements) });
+        Object.assign(error, { stack: stripUrlCredentials(error.stack) });
     }
     if (_.isString(error.path)) {
-        Object.assign(error, { path: sanitizeErrorString(error.path, replacements) });
+        Object.assign(error, { path: stripUrlCredentials(error.path) });
     }
 
     if (Array.isArray(error.errors)) {
         Object.assign(error, {
             errors: error.errors.map((cause) => (
                 _.isString(cause)
-                    ? sanitizeErrorString(cause, replacements)
-                    : stripErrorCredentials(cause, replacements, seen)
+                    ? stripUrlCredentials(cause)
+                    : stripErrorCredentials(cause, seen)
             )),
         });
     }
 
     if (_.isString(error.cause)) {
-        Object.assign(error, { cause: sanitizeErrorString(error.cause, replacements) });
+        Object.assign(error, { cause: stripUrlCredentials(error.cause) });
     } else {
-        stripErrorCredentials(error.cause, replacements, seen);
+        stripErrorCredentials(error.cause, seen);
     }
 
     return error;
@@ -1230,19 +1319,20 @@ const URL_LIST_FIELDS = new Set([
 
 /**
  * Sanitizes a known URL field value or a list of URL field values with the
- * strict parser. Other values are left for the recursive walk.
+ * given sanitizer. Other values are left for the recursive walk.
  *
  * @param {*} value - field value.
+ * @param {Function} sanitize - sanitizer for a string value.
  * @returns {*} sanitized field value.
  */
-function sanitizeKnownUrlField(value) {
+function sanitizeKnownUrlField(value, sanitize) {
     if (_.isString(value)) {
-        return stripKnownUrlCredentials(value);
+        return sanitize(value);
     }
 
     if (Array.isArray(value)) {
         return value.map((item) => (
-            _.isString(item) ? stripKnownUrlCredentials(item) : item
+            _.isString(item) ? sanitize(item) : item
         ));
     }
 
@@ -1253,12 +1343,15 @@ function sanitizeKnownUrlField(value) {
  * Sanitizes known URL fields in place with the strict parser. The generic copy
  * uses a prose guard, so a quote or a space in the username of a `source` or
  * `homepage` value would survive it. The downloader treats such a value as
- * userinfo, so the strict parser runs on these fields.
+ * userinfo, so the strict parser runs on these fields. A source field also
+ * uses the path scan, because the downloader can put a credential-shaped
+ * segment in the path.
  *
  * @param {*} value - configuration value to walk.
  * @param {WeakSet<Object>} seen - objects that have already been visited.
+ * @param {Function} sanitizeSource - sanitizer for a source field value.
  */
-function sanitizeKnownUrlFields(value, seen) {
+function sanitizeKnownUrlFields(value, seen, sanitizeSource) {
     if (!_.isObject(value) || seen.has(value)) {
         return;
     }
@@ -1266,10 +1359,13 @@ function sanitizeKnownUrlFields(value, seen) {
 
     Object.entries(value).forEach(([key, child]) => {
         if (URL_VALUE_FIELDS.has(key) || URL_LIST_FIELDS.has(key)) {
-            Object.assign(value, { [key]: sanitizeKnownUrlField(child) });
+            const sanitize = key === 'source' || URL_LIST_FIELDS.has(key)
+                ? sanitizeSource
+                : stripKnownUrlCredentials;
+            Object.assign(value, { [key]: sanitizeKnownUrlField(child, sanitize) });
         }
 
-        sanitizeKnownUrlFields(value[key], seen);
+        sanitizeKnownUrlFields(value[key], seen, sanitizeSource);
     });
 }
 
@@ -1378,6 +1474,20 @@ function sanitizeUnknownKeyValues(value, allowedKeys, seen) {
 }
 
 /**
+ * Checks that a caller passed the source field sanitizer. The source fields
+ * must use the same function as the `! Source:` header, which lives in the
+ * download layer, so a default would silently weaken the configuration dump.
+ *
+ * @param {*} sanitizeSource - value to check.
+ * @param {String} functionName - caller name for the error message.
+ */
+function requireSourceSanitizer(sanitizeSource, functionName) {
+    if (!_.isFunction(sanitizeSource)) {
+        throw new TypeError(`${functionName}() requires a source sanitizer function`);
+    }
+}
+
+/**
  * Returns a deep copy of a configuration with credentials removed from every
  * string, including strings in malformed configurations and class instances.
  * The copy runs the generic parser on every string, the strict parser on known
@@ -1385,9 +1495,13 @@ function sanitizeUnknownKeyValues(value, allowedKeys, seen) {
  * keys. The original configuration is not modified.
  *
  * @param {*} configuration - compilation configuration.
+ * @param {Function} sanitizeSource - sanitizer for a source field value, for
+ * example `stripSourceCredentials()` from `src/download.js`.
  * @returns {*} sanitized copy of the configuration.
  */
-function stripConfigurationCredentials(configuration) {
+function stripConfigurationCredentials(configuration, sanitizeSource) {
+    requireSourceSanitizer(sanitizeSource, 'stripConfigurationCredentials');
+
     // Every string goes through the generic parser first: it keeps whitespace
     // and quotes in userinfo for URL values and falls back to the scanner for
     // prefixed values and values with more text after the URL.
@@ -1396,8 +1510,10 @@ function stripConfigurationCredentials(configuration) {
     ));
 
     // Known URL fields use the strict parser: the downloader treats a quote or
-    // a space in the username as part of the userinfo.
-    sanitizeKnownUrlFields(sanitized, new WeakSet());
+    // a space in the username as part of the userinfo. A source field uses the
+    // source sanitizer, so the configuration log matches the `! Source:` header
+    // for a scheme-less value and for a credential-shaped path segment.
+    sanitizeKnownUrlFields(sanitized, new WeakSet(), sanitizeSource);
     // The schema rejects unknown keys, so a value under such a key is more
     // likely a misplaced URL than prose.
     sanitizeUnknownKeyValues(sanitized, CONFIGURATION_KEYS, new WeakSet());
@@ -1421,10 +1537,14 @@ function stripConfigurationCredentials(configuration) {
  * and a later `@` as userinfo and corrupt the document.
  *
  * @param {*} configuration - compilation configuration.
+ * @param {Function} sanitizeSource - sanitizer for a source field value, for
+ * example `stripSourceCredentials()` from `src/download.js`.
  * @returns {*} JSON-safe sanitized copy of the configuration.
  */
-function sanitizeConfigurationForLog(configuration) {
-    const sanitized = stripConfigurationCredentials(configuration);
+function sanitizeConfigurationForLog(configuration, sanitizeSource) {
+    requireSourceSanitizer(sanitizeSource, 'sanitizeConfigurationForLog');
+
+    const sanitized = stripConfigurationCredentials(configuration, sanitizeSource);
     // A replacer sees each rendered string after `toJSON()`, so it also covers
     // `URL` objects and class instances. Object keys do not reach the replacer.
     const json = JSON.stringify(sanitized, (key, value) => (
@@ -1437,7 +1557,7 @@ function sanitizeConfigurationForLog(configuration) {
 
     // The parsed copy is plain data. Run the sanitizer again to reach keys and
     // known URL fields that `toJSON()` introduced.
-    return stripConfigurationCredentials(JSON.parse(json));
+    return stripConfigurationCredentials(JSON.parse(json), sanitizeSource);
 }
 
 /**
@@ -1551,6 +1671,7 @@ module.exports = {
     stripUrlCredentials,
     stripUrlValueCredentials,
     stripKnownUrlCredentials,
+    stripSourceValueCredentials,
     stripConfigurationCredentials,
     sanitizeConfigurationForLog,
     stripErrorCredentials,

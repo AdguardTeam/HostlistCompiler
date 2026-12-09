@@ -6,10 +6,9 @@
  * bundled into Node.js, so set the project's fetch implementation together
  * with its MockAgent dispatcher.
  *
- * Keep `undici` on 7.x. Version 8.12.3 fails on Node.js 22.22.2 with
+ * Keep `undici` on 7.x. Version 8.12.3 fails on Node.js 22.23.5 with
  * `TypeError: removeAbortListener is not a function` when `fetch` settles a
- * response, and this package supports Node.js 22.22.2. The 7.x line is also
- * the major that Node.js 24 bundles.
+ * response. The 7.x line is also the major that Node.js 24 bundles.
  */
 const {
     MockAgent,

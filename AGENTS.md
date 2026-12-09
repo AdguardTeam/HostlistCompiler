@@ -62,7 +62,7 @@ inclusion/exclusion rules, and `!#include` directive resolution via
 │   ├── index.d.ts              # TypeScript type declarations for consumers
 │   ├── compile-source.js       # Compiles a single source
 │   ├── configuration.js        # Configuration creation and validation (AJV + schema)
-│   ├── download.js             # Central download layer (wraps FiltersDownloader)
+│   ├── download.js             # Downloads sources and redacts source credentials
 │   ├── filter.js               # Include/exclude wildcard filtering
 │   ├── rule.js                 # Rule parsing (adblock, /etc/hosts)
 │   ├── ip-normalize.js         # Internal helper: IP rule normalization (used by transformations)
@@ -196,17 +196,18 @@ Transformation pipeline (src/transformations/transform.js)
     ↓
 Transformations (src/transformations/*.js)
     ↓
-Rule parsing (src/rule.js)   Filtering (src/filter.js)   Utilities (src/utils.js)
+Rule parsing (src/rule.js)   Filtering (src/filter.js)   Central download layer (src/download.js)
     ↓
-Central download layer (src/download.js) (used by compile-source.js and filter.js)
+Utilities (src/utils.js)
     ↓
 @adguard/filters-downloader (external package, downloads sources and includes)
 ```
 
 Each layer may call the layers below it; no layer depends on a layer above it.
-`utils.js` and `download.js` are the leaf modules (they depend only on external
-packages — `lodash` and `@adguard/filters-downloader` respectively); there are
-no circular dependencies.
+`utils.js` depends on `lodash` only. `download.js` depends on `utils.js` and
+`@adguard/filters-downloader`, and re-exports `redactErrorCredentials()` for the
+CLI. Neither module imports a higher layer, and there are no circular
+dependencies.
 
 Universal design principles the codebase should follow:
 
@@ -272,14 +273,24 @@ Universal design principles the codebase should follow:
   and rule problems.
 - Propagate errors up to the CLI entry point (`src/cli.js`), which catches
   them, logs via `consola.error`, and exits with code 1.
-- Credential-bearing values MUST pass through the `src/utils.js` sanitizers
-  before they reach a header, a log, or an error message. Sanitize the object
-  graph and the rendered form: `JSON.stringify`, `better-ajv-errors` output,
-  and `cause`/`errors` chains. Use `sanitizeConfigurationForLog()` for a
-  configuration dump or a validation error, `stripKnownUrlCredentials()` for a
-  value that must be a URL, and `stripUrlValueCredentials()` for free text. Do
-  not re-scan an already rendered document: a path-less URL can make the text
-  up to a later `@` look like userinfo.
+- Credential-bearing values MUST pass through the sanitizers before they reach
+  a header, a log, or an error message. Sanitize the object graph and the
+  rendered form: `JSON.stringify`, `better-ajv-errors` output, and
+  `cause`/`errors` chains. The sanitizers live in the local parsers in
+  `src/utils.js`, in `stripSourceCredentials()` in `src/download.js`, and in
+  `redactErrorCredentials()` from `@adguard/filters-downloader`, which
+  `src/download.js` re-exports. For download error chains, call
+  `redactErrorCredentials(error, source)` first, passing the original source (or
+  a list of known replacements) as the second argument, then call the local
+  `stripErrorCredentials()`; for the CLI error chain, call
+  `redactErrorCredentials(error)` without a source. No further pass over the
+  result is needed. Use `stripSourceCredentials()` for known source display
+  values and pass it as the second argument to `sanitizeConfigurationForLog()`
+  so a source field in a configuration dump matches the header. Use
+  `stripKnownUrlCredentials()` for other URL values and
+  `stripUrlValueCredentials()` for free text. Do not re-scan an already rendered
+  document: a path-less URL can make the text up to a later `@` look like
+  userinfo.
 - The free-text credential parser is a heuristic: it keeps text that reads as
   prose. It can keep a credential that is lexically identical to prose, and it
   can remove prose after a single-label intranet host. Do not add a one-off
@@ -327,6 +338,10 @@ Universal design principles the codebase should follow:
 - **Use the latest stable version** — when adding a new dependency, check the
   package registry for the latest stable release and use it; do not copy
   outdated version numbers from memory or other projects.
+- **Record prerelease exceptions** — a prerelease pin is allowed only when the
+  stable release lacks an API that the change needs, and the exception MUST be
+  recorded here with its follow-up. Do not widen the local `engines.node` range
+  to cover versions that the dependency excludes.
 - **Acknowledge the library-side trade-off** — exact pins favor reproducibility
   but hurt library consumers: duplicates of the same dependency may be
   installed alongside their own ranges, and transitive patches only arrive with

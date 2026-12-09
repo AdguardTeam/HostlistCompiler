@@ -2,6 +2,7 @@ const _ = require('lodash');
 const consola = require('consola');
 const config = require('./configuration');
 const { compileSource, downloadSource } = require('./compile-source');
+const { stripSourceCredentials } = require('./download');
 const { transform } = require('./transformations/transform');
 const ruleUtils = require('./rule');
 const { checkCrossLevelValidationConflicts } = require('./validation-conflicts');
@@ -69,7 +70,7 @@ function prepareSourceHeader(source) {
     if (!_.isEmpty(source.name)) {
         lines.push(`! Source name: ${stripUrlValueCredentials(source.name)}`);
     }
-    lines.push(`! Source: ${stripKnownUrlCredentials(source.source)}`);
+    lines.push(`! Source: ${stripSourceCredentials(source.source)}`);
     lines.push('!');
     return lines;
 }
@@ -91,7 +92,11 @@ async function compile(configuration) {
 
     checkCrossLevelValidationConflicts(configuration);
 
-    const configurationDump = JSON.stringify(sanitizeConfigurationForLog(configuration), 0, 4);
+    const configurationDump = JSON.stringify(
+        sanitizeConfigurationForLog(configuration, stripSourceCredentials),
+        0,
+        4,
+    );
     consola.info(`Configuration: ${configurationDump}`);
 
     // Download all sources first. `RemoveModifiers` needs to see a `$badfilter`

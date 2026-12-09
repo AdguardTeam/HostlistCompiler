@@ -1,7 +1,7 @@
 const mock = require('mock-fs');
 const path = require('path');
 const mockHttp = require('./helpers/http-mock');
-const { download } = require('../src/download');
+const { download, stripSourceCredentials } = require('../src/download');
 
 const testDirPath = path.resolve(__dirname, 'dir');
 
@@ -9,6 +9,116 @@ describe('Download', () => {
     afterEach(() => {
         // make sure FS is restored after running tests
         mock.restore();
+    });
+
+    it.each([
+        [
+            'the authority',
+            'https://user:secret@example.org/list.txt',
+            'https://example.org/list.txt',
+        ],
+        [
+            'the path',
+            'https://example.org/dir/user:secret@example.net/missing.txt',
+            'https://example.org/dir/example.net/missing.txt',
+        ],
+        [
+            'the path with a query and a fragment',
+            'https://example.org/dir/user:secret@example.net/missing.txt?x=1#top',
+            'https://example.org/dir/example.net/missing.txt?x=1#top',
+        ],
+        [
+            'the path after a leading space',
+            ' https://example.org/dir/user:secret@example.net/missing.txt',
+            ' https://example.org/dir/example.net/missing.txt',
+        ],
+        [
+            'the path after a leading tab',
+            '\thttps://example.org/dir/user:secret@example.net/missing.txt',
+            '\thttps://example.org/dir/example.net/missing.txt',
+        ],
+        [
+            'a scheme-less value',
+            'user:secret@example.invalid/list.txt',
+            'example.invalid/list.txt',
+        ],
+        [
+            'a local path',
+            '/tmp/dir/user:secret@example.org/list.txt',
+            '/tmp/dir/example.org/list.txt',
+        ],
+        [
+            'a scheme-less password that starts with whitespace',
+            'user: secret@example.org/list.txt',
+            'example.org/list.txt',
+        ],
+        [
+            'a path with a username that contains @',
+            'https://example.org/dir/email@example.com:secret@example.net/x',
+            'https://example.org/dir/example.net/x',
+        ],
+        [
+            'a path with a backslash separator',
+            'https://host\\dir\\user:secret@host\\file',
+            'https://host\\dir\\host\\file',
+        ],
+        [
+            'a path after a single slash',
+            'file:/dir/user:secret@host/file',
+            'file:/dir/host/file',
+        ],
+        [
+            'two credentials in one path',
+            'https://example.org/user:a@host/dir/user:b@host/file',
+            'https://example.org/host/dir/host/file',
+        ],
+    ])('removes credentials from %s of a source display value', (_, source, sanitized) => {
+        expect(stripSourceCredentials(source)).toBe(sanitized);
+    });
+
+    it('keeps a path file name with an at sign but no password', () => {
+        const source = 'https://example.org/dir/user@example.net/list.txt';
+
+        expect(stripSourceCredentials(source)).toBe(source);
+    });
+
+    it('redacts path credentials from an error for a source with leading whitespace', async () => {
+        mock({});
+
+        const error = await download(' https://example.org/dir/user:secret@example.net/missing.txt')
+            .catch((ex) => ex);
+
+        expect(error.message).toContain('example.net/missing.txt');
+        expect(error.message).not.toContain('secret');
+        expect(error.path).not.toContain('secret');
+        expect(error.stack).not.toContain('secret');
+    });
+
+    it.each([
+        [
+            'a password that starts with whitespace',
+            'user: secret@example.invalid/list.txt',
+        ],
+        [
+            'a username that contains @ in a path',
+            'https://example.invalid/dir/email@example.com:secret@example.net/x',
+        ],
+        [
+            'a backslash path',
+            'https://host\\dir\\user:secret@host\\file',
+        ],
+        [
+            'a single-slash path',
+            'https:/host/dir/user:secret@host/file',
+        ],
+    ])('redacts credentials from an error for a source with %s', async (_, source) => {
+        mock({});
+
+        const error = await download(source).catch((ex) => ex);
+
+        expect(error.message).not.toContain('secret');
+        expect(error.stack).not.toContain('secret');
+        expect(String(error.cause && (error.cause.message || error.cause))).not.toContain('secret');
     });
 
     it('downloads a remote URL source', async () => {
@@ -104,7 +214,7 @@ describe('Download', () => {
         [
             'a triple slash',
             'https:///user:secret@example.invalid/list.txt',
-            'https:///example.invalid/list.txt',
+            'https://example.invalid/list.txt',
         ],
         [
             'a single slash',
@@ -124,17 +234,17 @@ describe('Download', () => {
         [
             'a quote in the username',
             "https:///o'brien:secret@example.invalid/list.txt",
-            'https:///example.invalid/list.txt',
+            'https://example.invalid/list.txt',
         ],
         [
             'a space in the username',
             'https:///John Smith:secret@example.invalid/list.txt',
-            'https:///example.invalid/list.txt',
+            'https://example.invalid/list.txt',
         ],
         [
             'a password that starts with a space',
             'https:///user: secret@example.invalid/list.txt',
-            'https:///example.invalid/list.txt',
+            'https://example.invalid/list.txt',
         ],
     ])('does not leak credentials from a source with %s into the error chain', async (_, source, sanitizedSource) => {
         const error = await download(source).catch((ex) => ex);
@@ -177,7 +287,7 @@ describe('Download', () => {
         const error = await download(source).catch((ex) => ex);
 
         expect(error.message).not.toContain(password);
-        expect(error.message).toContain('https:///example.invalid/list.txt');
+        expect(error.message).toContain('https://example.invalid/list.txt');
         expect(error.stack).not.toContain(password);
         expect(String(error.cause && (error.cause.message || error.cause))).not.toContain(password);
     });
@@ -189,8 +299,62 @@ describe('Download', () => {
         const error = await download(source).catch((ex) => ex);
 
         expect(error.message).not.toContain('s s');
-        expect(error.message).toContain('https:///example.invalid/list.txt');
+        expect(error.message).toContain('https://example.invalid/list.txt');
         expect(error.stack).not.toContain('s s');
+    });
+
+    it('redacts credentials from a scheme-less source error', async () => {
+        mock({});
+
+        const error = await download('user:secret@example.invalid/list.txt').catch((ex) => ex);
+
+        expect(error.message).toContain('example.invalid/list.txt');
+        expect(error.message).not.toContain('secret');
+        expect(error.stack).not.toContain('secret');
+    });
+
+    it('redacts credentials from a URL path in a download error', async () => {
+        const scope = mockHttp('https://example.org')
+            .get('/dir/user:secret@example.net/missing.txt')
+            .reply(404, 'Not Found', {
+                'Content-Type': 'text/plain',
+            });
+
+        const error = await download('https://example.org/dir/user:secret@example.net/missing.txt')
+            .catch((ex) => ex);
+
+        expect(error.message).toContain('https://example.org/dir/example.net/missing.txt');
+        expect(error.message).not.toContain('secret');
+        expect(error.stack).not.toContain('secret');
+        scope.done();
+    });
+
+    it('rejects a scheme-less include target with userinfo', async () => {
+        mock({
+            [testDirPath]: {
+                'main.txt': 'rule1\n!#include user:secret@example.org/included.txt',
+            },
+        });
+
+        const error = await download(path.join(testDirPath, 'main.txt')).catch((ex) => ex);
+
+        expect(error.message).toContain('Invalid !#include target');
+        expect(error.message).toContain('!#include example.org/included.txt');
+        expect(error.message).not.toContain('secret');
+        expect(error.stack).not.toContain('secret');
+    });
+
+    it('ignores an include that leaves the containing directory', async () => {
+        mock({
+            [testDirPath]: {
+                'main.txt': 'rule1\n!#include ../outside.txt',
+            },
+            [path.resolve(testDirPath, '../outside.txt')]: 'rule2',
+        });
+
+        const rules = await download(path.join(testDirPath, 'main.txt'));
+
+        expect(rules).toEqual(['rule1']);
     });
 
     it('downloads a local file source', async () => {

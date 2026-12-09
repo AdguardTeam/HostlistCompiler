@@ -3,6 +3,7 @@ const Ajv = require('ajv');
 const { default: betterAjvErrors } = require('better-ajv-errors');
 const { SOURCE_TYPES } = require('./source-types');
 const { DEFAULT_TRANSFORMATIONS } = require('./transformations/transform');
+const { stripSourceCredentials } = require('./download');
 const {
     sanitizeConfigurationForLog,
     stripKnownUrlCredentials,
@@ -102,7 +103,7 @@ function formatValidationErrors(configuration, errors) {
     const prepared = prepareValidationErrors(errors);
     const errorsText = betterAjvErrors(
         schema,
-        sanitizeConfigurationForLog(configuration),
+        sanitizeConfigurationForLog(configuration, stripSourceCredentials),
         prepared.errors,
     );
 

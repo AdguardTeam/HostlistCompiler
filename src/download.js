@@ -1,5 +1,66 @@
-const { FiltersDownloader } = require('@adguard/filters-downloader');
-const { stripErrorCredentials, stripKnownUrlCredentials } = require('./utils');
+const path = require('path');
+const {
+    FiltersDownloader,
+    redactErrorCredentials,
+} = require('@adguard/filters-downloader');
+const {
+    stripErrorCredentials,
+    stripSourceValueCredentials,
+} = require('./utils');
+
+/**
+ * Removes credentials from a value that must be a download source.
+ *
+ * The local strict parser scans the authority and the path of an absolute URL.
+ * The downloader's known-URL pass then covers a scheme-less value and a
+ * password that starts with whitespace. Both passes are needed: the local one
+ * keeps its handling of leading whitespace and a path segment, and the package
+ * one recognizes a value whose password a text-only pass would mistake for
+ * prose.
+ *
+ * @param {String} source - URL or local file path of the source.
+ * @returns {String} the source without credentials.
+ */
+function stripSourceCredentials(source) {
+    const sanitized = stripSourceValueCredentials(source);
+
+    // The package pass is only needed while an `@` remains. Once the local
+    // pass has removed every `@`, no credential is left, and the package pass
+    // would be quadratic on a long path.
+    if (typeof sanitized !== 'string' || !sanitized.includes('@')) {
+        return sanitized;
+    }
+
+    return redactErrorCredentials(sanitized, source);
+}
+
+/**
+ * Builds the raw and sanitized forms of a source for error redaction.
+ *
+ * A source with leading whitespace is a local path for the downloader, which
+ * resolves it and collapses the double slash. Include the resolved form too,
+ * so an `fs` error path is redacted as well.
+ *
+ * @param {String} source - URL or local file path of the source.
+ * @returns {Array<Array<String>>} pairs of a raw value and its sanitized
+ * replacement.
+ */
+function getSourceReplacements(source) {
+    const sanitizedSource = stripSourceCredentials(source);
+
+    if (sanitizedSource === source) {
+        return [];
+    }
+
+    const replacements = [[source, sanitizedSource]];
+    const resolvedSource = path.resolve(source);
+
+    if (resolvedSource !== source) {
+        replacements.push([resolvedSource, path.resolve(sanitizedSource)]);
+    }
+
+    return replacements;
+}
 
 /**
  * Downloads the specified source (a URL or a local file path) and
@@ -12,16 +73,18 @@ async function download(source) {
     try {
         return await FiltersDownloader.download(source, {}, { allowEmptyResponse: true });
     } catch (error) {
-        // The downloader gets the original URL so it can send Basic auth, but
-        // its errors may contain that URL. Replace the exact source first: a
-        // password can contain a literal `@` followed by whitespace, and the
-        // generic scanner can leave the rest of such a password in the text.
-        // Then sanitize the whole chain before the error leaves the download
-        // layer.
-        throw stripErrorCredentials(error, [[source, stripKnownUrlCredentials(source)]]);
+        // The downloader gets the original source so it can send Basic auth.
+        // Pass the raw and resolved source forms so the known-URL pass redacts
+        // credentials from the whole error chain, including scheme-less paths,
+        // quotes, whitespace, and a resolved filesystem path.
+        const replacements = getSourceReplacements(source);
+
+        throw stripErrorCredentials(redactErrorCredentials(error, replacements));
     }
 }
 
 module.exports = {
     download,
+    redactErrorCredentials,
+    stripSourceCredentials,
 };

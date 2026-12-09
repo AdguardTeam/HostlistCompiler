@@ -1,4 +1,5 @@
 const consola = require('consola');
+const mock = require('mock-fs');
 const mockHttp = require('./helpers/http-mock');
 const compile = require('../src/index');
 const { TRANSFORMATIONS } = require('../src/transformations/enum');
@@ -166,6 +167,43 @@ describe('Hostlist compiler', () => {
         }
 
         scope.done();
+    });
+
+    it('does not expose scheme-less source credentials in the source header', async () => {
+        mock({
+            'user:secret@rules.txt': '||example.org',
+        });
+
+        const infoSpy = jest.spyOn(consola, 'info').mockImplementation(() => {});
+
+        try {
+            const list = await compile({
+                name: 'Test filter',
+                sources: [
+                    {
+                        source: 'user:secret@rules.txt',
+                    },
+                ],
+            });
+            const compiledList = list.join('\n');
+
+            expect(compiledList).toContain('! Source: rules.txt');
+            expect(compiledList).not.toContain('secret');
+
+            const infoMessages = infoSpy.mock.calls.map(([message]) => String(message));
+            expect(infoMessages).toContain('Start compiling rules.txt');
+            infoMessages.forEach((message) => {
+                expect(message).not.toContain('secret');
+            });
+
+            const configurationMessage = infoMessages
+                .find((message) => message.startsWith('Configuration:'));
+            expect(configurationMessage).toContain('"source": "rules.txt"');
+            expect(configurationMessage).not.toContain('secret');
+        } finally {
+            infoSpy.mockRestore();
+            mock.restore();
+        }
     });
 
     it('does not expose credentials with whitespace in the homepage or logs', async () => {
@@ -559,6 +597,44 @@ describe('Hostlist compiler', () => {
             const configurationMessage = infoMessages
                 .find((message) => message.startsWith('Configuration:'));
             expect(configurationMessage).toContain('"source": "https://example.org"');
+        } finally {
+            infoSpy.mockRestore();
+        }
+
+        scope.done();
+    });
+
+    it('does not expose credentials in the path of a source URL', async () => {
+        const scope = mockHttp('https://example.org')
+            .get('/dir/user:secret@example.net/source.txt')
+            .reply(200, '||example.org', {
+                'Content-Type': 'text/plain',
+            });
+
+        const configuration = {
+            name: 'Test filter',
+            sources: [
+                {
+                    source: 'https://example.org/dir/user:secret@example.net/source.txt',
+                },
+            ],
+        };
+
+        const infoSpy = jest.spyOn(consola, 'info').mockImplementation(() => {});
+
+        try {
+            const list = await compile(configuration);
+            const compiledList = list.join('\n');
+            const sanitizedSource = 'https://example.org/dir/example.net/source.txt';
+
+            expect(compiledList).toContain(`! Source: ${sanitizedSource}`);
+            expect(compiledList).not.toContain('secret');
+
+            const infoMessages = infoSpy.mock.calls.map(([message]) => String(message));
+            expect(infoMessages).toContain(`Start compiling ${sanitizedSource}`);
+            infoMessages.forEach((message) => {
+                expect(message).not.toContain('secret');
+            });
         } finally {
             infoSpy.mockRestore();
         }
