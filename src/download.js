@@ -2,36 +2,22 @@ const path = require('path');
 const {
     FiltersDownloader,
     redactErrorCredentials,
+    stripKnownUrlCredentials: stripPackageKnownUrlCredentials,
 } = require('@adguard/filters-downloader');
-const {
-    stripErrorCredentials,
-    stripSourceValueCredentials,
-} = require('./utils');
+const { stripErrorCredentials } = require('./utils');
 
 /**
  * Removes credentials from a value that must be a download source.
  *
- * The local strict parser scans the authority and the path of an absolute URL.
- * The downloader's known-URL pass then covers a scheme-less value and a
- * password that starts with whitespace. Both passes are needed: the local one
- * keeps its handling of leading whitespace and a path segment, and the package
- * one recognizes a value whose password a text-only pass would mistake for
- * prose.
+ * The package known-URL parser scans the authority and the path of an absolute
+ * URL. It also covers a scheme-less value and a password that starts with
+ * whitespace.
  *
  * @param {String} source - URL or local file path of the source.
  * @returns {String} the source without credentials.
  */
 function stripSourceCredentials(source) {
-    const sanitized = stripSourceValueCredentials(source);
-
-    // The package pass is only needed while an `@` remains. Once the local
-    // pass has removed every `@`, no credential is left, and the package pass
-    // would be quadratic on a long path.
-    if (typeof sanitized !== 'string' || !sanitized.includes('@')) {
-        return sanitized;
-    }
-
-    return redactErrorCredentials(sanitized, source);
+    return stripPackageKnownUrlCredentials(source);
 }
 
 /**

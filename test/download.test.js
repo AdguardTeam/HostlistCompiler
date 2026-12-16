@@ -82,6 +82,31 @@ describe('Download', () => {
         expect(stripSourceCredentials(source)).toBe(source);
     });
 
+    it('removes credentials from a scheme-less source', () => {
+        expect(stripSourceCredentials('user:secret@example.org/list.txt'))
+            .toBe('example.org/list.txt');
+    });
+
+    it('removes credentials from a credential-shaped path segment of a source', () => {
+        expect(stripSourceCredentials('https://commons.wikimedia.org/wiki/File:Logo@2x.png'))
+            .toBe('https://commons.wikimedia.org/wiki/2x.png');
+    });
+
+    it('scans a long path in linear time when the credential is in the last segment', () => {
+        const longPath = '/x'.repeat(20000);
+        const url = `https://example.org${longPath}/user:secret@example.net/x`;
+        const expected = `https://example.org${longPath}/example.net/x`;
+        const start = process.hrtime.bigint();
+
+        const sanitized = stripSourceCredentials(url);
+
+        const elapsedMs = Number(process.hrtime.bigint() - start) / 1e6;
+        expect(sanitized).toBe(expected);
+        // The previous whole-remainder scan was quadratic: this input took
+        // about 30 seconds, so a generous bound still catches a regression.
+        expect(elapsedMs).toBeLessThan(1000);
+    });
+
     it('redacts path credentials from an error for a source with leading whitespace', async () => {
         mock({});
 
@@ -92,6 +117,18 @@ describe('Download', () => {
         expect(error.message).not.toContain('secret');
         expect(error.path).not.toContain('secret');
         expect(error.stack).not.toContain('secret');
+    });
+
+    it('redacts credentials from an error for a source with a leading-whitespace password', async () => {
+        mock({});
+
+        const error = await download('user: secret@example.invalid/list.txt')
+            .catch((ex) => ex);
+
+        expect(error.message).toContain('example.invalid/list.txt');
+        expect(error.message).not.toContain('secret');
+        expect(error.stack).not.toContain('secret');
+        expect(String(error.cause && (error.cause.message || error.cause))).not.toContain('secret');
     });
 
     it.each([

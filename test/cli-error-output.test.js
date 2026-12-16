@@ -242,6 +242,22 @@ describe('CLI error output', () => {
         expect(exitSpy).toHaveBeenCalledWith(1);
     });
 
+    it('does not print credentials from a quoted username in an error', async () => {
+        const error = new Error(
+            "Failed to request url 'https://o'brien:secret@example.org/list.txt'",
+        );
+
+        // eslint-disable-next-line global-require
+        require('../src/index').mockRejectedValue(error);
+
+        // eslint-disable-next-line global-require
+        require('../src/cli');
+        await new Promise((resolve) => { setImmediate(resolve); });
+
+        expect(stderrOutput).toContain("Failed to request url 'https://example.org/list.txt'");
+        expect(stderrOutput).not.toContain('secret');
+    });
+
     it('prints a sanitized copy of a frozen error', async () => {
         const error = Object.freeze(new Error(
             "Failed to request url 'https://user:secret@example.org/list.txt'",
