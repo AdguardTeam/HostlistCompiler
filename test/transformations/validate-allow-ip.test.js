@@ -1,6 +1,13 @@
 const { validateAllowIp } = require('../../src/transformations/validate-allow-ip');
 
 describe('ValidateAllowIp', () => {
+    it('removes a bare @@ rule', () => {
+        const rules = ['@@', '||example.org^'];
+        const filtered = validateAllowIp(rules);
+
+        expect(filtered).toEqual(['||example.org^']);
+    });
+
     it('simple /etc/hosts rule', () => {
         const rules = '0.0.0.0 example.org'.split(/\r?\n/);
         const filtered = validateAllowIp(rules);

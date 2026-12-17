@@ -100,6 +100,10 @@ dupl1
         expect(filtered).toHaveLength(2);
         expect(filtered).toEqual(['rule1', 'dupl1']);
     });
+    it('does not throw on a bare @@ rule with ValidateAllowIp', async () => {
+        await expect(transform(['@@'], {}, ['ValidateAllowIp'])).resolves.toEqual([]);
+    });
+
     it('simple transformations with ValidateAllowIp', async () => {
         const rules = `! test comment
 rule1

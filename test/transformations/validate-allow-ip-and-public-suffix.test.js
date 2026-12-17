@@ -1,6 +1,13 @@
 const { validateAllowIpAndPublicSuffix } = require('../../src/transformations/validate-allow-ip-and-public-suffix');
 
 describe('ValidateAllowIpAndPublicSuffix', () => {
+    it('removes a bare @@ rule', () => {
+        const rules = ['@@'];
+        const filtered = validateAllowIpAndPublicSuffix(rules);
+
+        expect(filtered).toEqual([]);
+    });
+
     it('keeps valid domain rules', () => {
         const rules = [
             '||example.org^',
