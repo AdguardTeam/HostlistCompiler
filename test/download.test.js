@@ -53,6 +53,21 @@ describe('Download', () => {
             'example.org/list.txt',
         ],
         [
+            'a username and a password that start with whitespace',
+            'https://John Smith: secret@example.org/list.txt',
+            'https://example.org/list.txt',
+        ],
+        [
+            'a path with a username that contains whitespace',
+            'https://example.org/dir/John Smith:secret@example.net/x',
+            'https://example.org/dir/example.net/x',
+        ],
+        [
+            'a protocol-relative source with username-only userinfo',
+            '//user@example.org/list.txt',
+            '//example.org/list.txt',
+        ],
+        [
             'a path with a username that contains @',
             'https://example.org/dir/email@example.com:secret@example.net/x',
             'https://example.org/dir/example.net/x',
@@ -107,6 +122,19 @@ describe('Download', () => {
         expect(elapsedMs).toBeLessThan(1000);
     });
 
+    it('scans repeated prefixes in linear time', () => {
+        const source = `${'http:a:1?@'.repeat(20000)}x`;
+        const start = process.hrtime.bigint();
+
+        const sanitized = stripSourceCredentials(source);
+
+        const elapsedMs = Number(process.hrtime.bigint() - start) / 1e6;
+        expect(sanitized).toBe('http:x');
+        // The package parser alone is quadratic on this input and took about
+        // six seconds, so a generous bound still catches a regression.
+        expect(elapsedMs).toBeLessThan(1000);
+    });
+
     it('redacts path credentials from an error for a source with leading whitespace', async () => {
         mock({});
 
@@ -126,6 +154,19 @@ describe('Download', () => {
             .catch((ex) => ex);
 
         expect(error.message).toContain('example.invalid/list.txt');
+        expect(error.message).not.toContain('secret');
+        expect(error.stack).not.toContain('secret');
+        expect(String(error.cause && (error.cause.message || error.cause))).not.toContain('secret');
+    });
+
+    it('redacts a username with whitespace from a source error', async () => {
+        mock({});
+
+        const error = await download('https://John Smith: secret@example.invalid/list.txt')
+            .catch((ex) => ex);
+
+        expect(error.message).toContain('https://example.invalid/list.txt');
+        expect(error.message).not.toContain('John');
         expect(error.message).not.toContain('secret');
         expect(error.stack).not.toContain('secret');
         expect(String(error.cause && (error.cause.message || error.cause))).not.toContain('secret');

@@ -18,11 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The `Validate` documentation now states which URL-level rules are discarded
   and how to keep the blocked domain in a compiled list. [#91]
-- Updated [@adguard/filters-downloader] to v4.1.0. Credentials are now removed
-  from source values with the package `stripKnownUrlCredentials()` parser,
-  which covers a scheme-less source, a password that starts with whitespace,
-  and a credential-shaped path segment.
-- Updated [@adguard/filters-downloader] to v4.0.0. `!#include` directives are
+- Updated [@adguard/filters-downloader] to v4.1.0. `!#include` directives are
   now fetched one at a time, so a source with many includes downloads more
   slowly.
 - **Breaking:** A scheme-less `!#include` target with a `userinfo@host` shape

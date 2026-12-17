@@ -49,6 +49,29 @@ const URL_AUTHORITY_TERMINATOR_REGEX = /[\s"'<>]/;
 const URL_PORT_REGEX = /(?<![^\s"'<>/:])(?:\[[0-9a-f:.]+\]|[^\s"'<>/:]+):\d+(?=[\s"'<>,.;:!?()[\]{}])/gi;
 
 /**
+ * Regex to match optional leading whitespace, the scheme, and the slashes or
+ * backslashes that start the authority of a URL at the start of a value, up to
+ * its path or a backslash separator.
+ */
+const URL_AUTHORITY_PREFIX_REGEX = /^\s*(?:[a-z][a-z0-9+.-]*:)?[\\/]+[^\\/?#]*/i;
+
+/**
+ * Regex to split a URL path into segments and keep the separators.
+ */
+const URL_PATH_SEGMENT_REGEX = /([/\\])/;
+
+/**
+ * Regex to match the end of the path of a URL: its query or fragment.
+ */
+const URL_PATH_END_REGEX = /[?#]/;
+
+/**
+ * Placeholder scheme used to parse a scheme-less path segment as a URL
+ * authority.
+ */
+const PATH_CREDENTIALS_PLACEHOLDER = 'http://';
+
+/**
  * Modes for the authority parser.
  *
  * `VALUE` treats the text before the first `@` as userinfo only when it looks
@@ -1021,6 +1044,73 @@ function stripUrlCredentials(url) {
 }
 
 /**
+ * Removes credentials from a `name:value@host` segment in the path of a URL.
+ *
+ * `stripUrlCredentials()` does not scan the path of an absolute URL, so a
+ * credential-shaped segment that the downloader puts in a path stays. A path
+ * segment is scheme-less, so the function parses each segment after a path
+ * separator with a placeholder scheme. A file name without a password colon,
+ * such as `user@example.txt`, stays unchanged. Leading whitespace before the
+ * URL is kept.
+ *
+ * The scan stops before the query and the fragment, like the downloader's
+ * known-URL parser. A username can contain `@`, so the last `@` separates the
+ * userinfo from the host.
+ *
+ * @param {String} value - the URL value after the authority scan.
+ * @returns {String} the value without credentials in the path.
+ */
+function stripPathCredentials(value) {
+    const authority = URL_AUTHORITY_PREFIX_REGEX.exec(value);
+
+    if (authority === null || !value.includes('@')) {
+        return value;
+    }
+
+    const remainder = value.slice(authority[0].length);
+    const pathEnd = remainder.search(URL_PATH_END_REGEX);
+    const pathname = pathEnd === -1 ? remainder : remainder.slice(0, pathEnd);
+    const suffix = pathEnd === -1 ? '' : remainder.slice(pathEnd);
+
+    if (!pathname.includes('@')) {
+        return value;
+    }
+
+    let changed = false;
+    const segments = pathname.split(URL_PATH_SEGMENT_REGEX).map((segment) => {
+        if (segment === '/' || segment === '\\') {
+            return segment;
+        }
+
+        const colonIndex = segment.indexOf(':');
+        const atIndex = segment.lastIndexOf('@');
+
+        if (colonIndex === -1 || atIndex === -1 || colonIndex > atIndex) {
+            return segment;
+        }
+
+        const placeholderValue = `${PATH_CREDENTIALS_PLACEHOLDER}${segment}`;
+        const stripped = stripUrlCredentialsWithMode(
+            placeholderValue,
+            URL_AUTHORITY_MODE.STRICT,
+        );
+
+        if (stripped === placeholderValue) {
+            return segment;
+        }
+
+        changed = true;
+        return stripped.slice(PATH_CREDENTIALS_PLACEHOLDER.length);
+    });
+
+    if (!changed) {
+        return value;
+    }
+
+    return value.slice(0, authority[0].length) + segments.join('') + suffix;
+}
+
+/**
  * Removes the userinfo component from every URL in a value that must be a URL,
  * such as `homepage`, a configuration key, or a value under an unknown key.
  *
@@ -1049,6 +1139,30 @@ function stripUrlCredentials(url) {
  */
 function stripKnownUrlCredentials(url) {
     return stripUrlCredentialsWithMode(url, URL_AUTHORITY_MODE.STRICT);
+}
+
+/**
+ * Removes credentials from the authority and the path of a value that must be
+ * a download source.
+ *
+ * This is the local pre-pass of `stripSourceCredentials()` in
+ * `src/download.js`. It scans the authority and the path of an absolute URL,
+ * including a path that uses a backslash or a single slash after the scheme,
+ * and a protocol-relative URL with username-only userinfo. The download layer
+ * then calls the package known-URL parser when an `@` remains, because that
+ * parser covers a scheme-less value and a password that starts with
+ * whitespace, for example `user: pa ss@example.org/filter.txt`.
+ *
+ * The local pre-pass runs first because it is linear. The package parser can
+ * leave part of a username that contains whitespace, and it is quadratic on
+ * some repeated prefixes.
+ *
+ * @param {String} source - URL or local file path of the source.
+ * @returns {String} the source without the credentials that the local parser
+ * recognizes.
+ */
+function stripSourceValueCredentials(source) {
+    return stripPathCredentials(stripKnownUrlCredentials(source));
 }
 
 /**
@@ -1561,6 +1675,7 @@ module.exports = {
     stripUrlCredentials,
     stripUrlValueCredentials,
     stripKnownUrlCredentials,
+    stripSourceValueCredentials,
     stripConfigurationCredentials,
     sanitizeConfigurationForLog,
     stripErrorCredentials,
