@@ -1,26 +1,26 @@
 # Multi-stage Dockerfile for hostlist-compiler
-# Dependencies are cached until package.json/pnpm-lock.yaml change
+# Dependencies are cached until package.json, pnpm-lock.yaml, or pnpm-workspace.yaml change
 # Each stage can be built independently via --target
 
-FROM adguard/node-ssh:22.23--0 AS base
+FROM adguard/node-ssh:22.23--1 AS base
 SHELL ["/bin/bash", "-lc"]
 
 WORKDIR /hostlist-compiler
 
 # pnpm store directory — set once here, no need for pnpm config set in every RUN
-ENV npm_config_store_dir=/pnpm-store
+ENV pnpm_config_store_dir=/pnpm-store
 
 # ============================================================================
 # Stage: deps
-# Cached until package.json/pnpm-lock.yaml changes
+# Cached until package.json, pnpm-lock.yaml, or pnpm-workspace.yaml change
 # ============================================================================
 FROM base AS deps
 
-COPY package.json pnpm-lock.yaml ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 
-# --ignore-scripts: this project has no native/build-time dependency scripts,
-# so skipping them keeps the install hermetic and avoids running arbitrary
-# postinstall code from the dependency tree.
+# --ignore-scripts: skip all dependency lifecycle scripts, including the
+# optional macOS fsevents install script. This keeps the install hermetic and
+# avoids running arbitrary postinstall code from the dependency tree.
 RUN --mount=type=cache,target=/pnpm-store,id=hostlist-compiler-pnpm \
     pnpm install \
         --frozen-lockfile \

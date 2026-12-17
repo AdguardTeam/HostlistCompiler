@@ -1,0 +1,2 @@
+# fsevents is an optional macOS dependency. Do not run its install script.
+allowBuilds: { fsevents: false }
