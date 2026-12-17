@@ -135,6 +135,19 @@ describe('Download', () => {
         expect(elapsedMs).toBeLessThan(1000);
     });
 
+    it('scans repeated prefixes with a question mark in linear time', () => {
+        const source = `${'http:a?@'.repeat(8000)}x`;
+        const start = process.hrtime.bigint();
+
+        const sanitized = stripSourceCredentials(source);
+
+        const elapsedMs = Number(process.hrtime.bigint() - start) / 1e6;
+        expect(sanitized).toBe('x');
+        // The local pre-pass alone took more than 1.5 seconds on this input,
+        // so a generous bound still catches a regression.
+        expect(elapsedMs).toBeLessThan(1000);
+    });
+
     it('redacts path credentials from an error for a source with leading whitespace', async () => {
         mock({});
 

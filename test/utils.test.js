@@ -1095,6 +1095,21 @@ describe('stripKnownUrlCredentials', () => {
     });
 });
 
+describe('stripSourceValueCredentials', () => {
+    it('scans repeated prefixes with a question mark in linear time', () => {
+        const source = `${'http:a?@'.repeat(8000)}x`;
+        const start = process.hrtime.bigint();
+
+        const sanitized = utils.stripSourceValueCredentials(source);
+
+        const elapsedMs = Number(process.hrtime.bigint() - start) / 1e6;
+        expect(sanitized).toBe(source);
+        // The previous strict prefix scan was quadratic: this input took more
+        // than 1.5 seconds, so a generous bound still catches a regression.
+        expect(elapsedMs).toBeLessThan(1000);
+    });
+});
+
 describe('stripConfigurationCredentials', () => {
     it('returns a sanitized copy without changing the original configuration', () => {
         const configuration = {
