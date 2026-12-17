@@ -68,6 +68,16 @@ describe('Download', () => {
             '//example.org/list.txt',
         ],
         [
+            'a dotted username and a password that starts with #',
+            'https://first.last:#Secret1@example.org/list.txt',
+            'https://example.org/list.txt',
+        ],
+        [
+            'an email-style username and a password that starts with ?',
+            'https://user@example.com:?Secret1@example.org/list.txt',
+            'https://example.org/list.txt',
+        ],
+        [
             'a path with a username that contains @',
             'https://example.org/dir/email@example.com:secret@example.net/x',
             'https://example.org/dir/example.net/x',

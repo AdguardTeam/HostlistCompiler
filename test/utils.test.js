@@ -1479,6 +1479,26 @@ describe('sanitizeConfigurationForLog', () => {
         expect(sanitized.homepage).toBe('https://commons.wikimedia.org/wiki/File:Logo@2x.png');
     });
 
+    it.each([
+        [
+            'a dotted username and a password that starts with #',
+            'https://first.last:#Secret1@example.org/list.txt',
+        ],
+        [
+            'an email-style username and a password that starts with ?',
+            'https://user@example.com:?Secret1@example.org/list.txt',
+        ],
+    ])('sanitizes a source with %s in a rendered configuration', (_, source) => {
+        const configuration = {
+            sources: [{ source }],
+        };
+
+        const dump = JSON.stringify(utils.sanitizeConfigurationForLog(configuration, stripSourceCredentials), 0, 4);
+
+        expect(dump).toContain('"source": "https://example.org/list.txt"');
+        expect(dump).not.toContain('Secret1');
+    });
+
     it('sanitizes a scheme-less source in a rendered configuration', () => {
         const configuration = {
             sources: [{ source: 'user:secret@example.org/list.txt' }],

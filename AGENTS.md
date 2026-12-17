@@ -287,19 +287,22 @@ Universal design principles the codebase should follow:
   `redactErrorCredentials(error)` without a source. No further pass over the
   result is needed. `stripSourceCredentials()` runs the local strict
   authority/path pre-pass from `src/utils.js` first, then calls the package
-  `stripKnownUrlCredentials()` parser when an `@` remains. Keep the local
-  pre-pass: the package parser can leave part of a username that contains
-  whitespace and is quadratic on some repeated prefixes. The package parser
-  handles a scheme-less source and a password that starts with whitespace. Use
-  `stripSourceCredentials()` for known source display values and pass it as the
-  second argument to `sanitizeConfigurationForLog()` so a source field in a
-  configuration dump matches the header. Use the local
-  `stripKnownUrlCredentials()` in `src/utils.js` for other URL values, for
-  example `homepage`, configuration keys, and values under unknown keys. That
-  local function is authority-only and does not scan the path, so
-  `File:Logo@2x.png` stays unchanged. Use `stripUrlValueCredentials()` for free
-  text. Do not re-scan an already rendered document: a path-less URL can make
-  the text up to a later `@` look like userinfo.
+  `stripKnownUrlCredentials()` parser when an `@` remains, and finally calls
+  the package `redactErrorCredentials()` string pass when an `@` still remains.
+  Keep the local pre-pass: the package known-URL parser can leave part of a
+  username that contains whitespace and is quadratic on some repeated
+  prefixes. The package passes handle a scheme-less source, a password that
+  starts with whitespace, and leak-safe malformed forms such as a dotted
+  username with a `?` or `#` password. Use `stripSourceCredentials()` for known
+  source display values and pass it as the second argument to
+  `sanitizeConfigurationForLog()` so a source field in a configuration dump
+  matches the header. Use the local `stripKnownUrlCredentials()` in
+  `src/utils.js` for other URL values, for example `homepage`, configuration
+  keys, and values under unknown keys. That local function is authority-only
+  and does not scan the path, so `File:Logo@2x.png` stays unchanged. Use
+  `stripUrlValueCredentials()` for free text. Do not re-scan an already
+  rendered document: a path-less URL can make the text up to a later `@` look
+  like userinfo.
 - The free-text credential parser is a heuristic: it keeps text that reads as
   prose. It can keep a credential that is lexically identical to prose, and it
   can remove prose after a single-label intranet host. Do not add a one-off
