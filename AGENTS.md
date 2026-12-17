@@ -85,6 +85,7 @@ inclusion/exclusion rules, and `!#include` directive resolution via
 │                               # prepare-release, publish-release)
 ├── Dockerfile                  # Multi-stage build: test-output / build-output targets
 ├── package.json                # Package manifest and scripts
+├── pnpm-workspace.yaml         # pnpm dependency build-script allowlist
 ├── jest.config.js              # Jest configuration
 ├── .eslintrc.js                # ESLint configuration (airbnb-base)
 ├── .markdownlint.json          # Markdownlint configuration
@@ -320,7 +321,7 @@ Universal design principles the codebase should follow:
   ranges). When adding or updating a dependency, pin it to the version
   resolved in `pnpm-lock.yaml`; never lower a version below what the lockfile
   currently resolves to.
-- **Do not commit the `packageManager` field** — pnpm 10 auto-adds it to
+- **Do not commit the `packageManager` field** — pnpm 12 auto-adds it to
   `package.json` when pnpm commands are run. The `engines.pnpm` field is the
   single source of truth for the pnpm version; revert `packageManager` before
   committing if pnpm added it.

@@ -35,8 +35,8 @@ Hostlist Compiler. For code guidelines and architectural decisions, see [AGENTS.
 
 - **Node.js `^22.23.5 || ^24.22.3 || >=26.13.1`** — required by the `engines` field in `package.json` and by
   `@adguard/filters-downloader` 4.x; the CI pipeline and the Docker image build with Node 22.
-- **pnpm 10.x** — required by the `engines` field in `package.json` (use the exact version pinned there if pnpm
-  reports a mismatch). Install with `npm install -g pnpm@10`.
+- **pnpm `>=12.26.0 <13`** — required by the `engines` field in `package.json`. Install pnpm 12.26.0, the version
+  in the Docker base image, with `npm install -g pnpm@12.26.0`.
 - **Git** — for cloning the repository and managing branches.
 
 ## Getting Started
@@ -259,11 +259,11 @@ to download. To use the standard proxy environment variables with the Node.js na
 
 ### pnpm Version Mismatch
 
-The `engines` field in `package.json` requires a specific pnpm version. If pnpm reports a version mismatch, reinstall
-the required version:
+The `engines` field in `package.json` requires pnpm `>=12.26.0 <13`. If pnpm reports a version mismatch, reinstall
+pnpm 12.26.0:
 
 ```bash
-npm install -g pnpm@10
+npm install -g pnpm@12.26.0
 ```
 
 ## Additional Resources
