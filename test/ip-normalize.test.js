@@ -200,6 +200,10 @@ describe('ip-normalize', () => {
             expect(processIpRule('example.com')).toEqual({ action: ACTION.KEEP });
         });
 
+        it('keeps a bare @@ rule without throwing', () => {
+            expect(processIpRule('@@')).toEqual({ action: ACTION.KEEP });
+        });
+
         it('preserves modifiers during normalization', () => {
             expect(processIpRule('1.2.3.4$important')).toEqual({
                 action: ACTION.NORMALIZE,

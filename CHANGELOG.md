@@ -33,6 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The `ValidateAllowIp` and `ValidateAllowIpAndPublicSuffix` transformations
+  now remove a line that contains only `@@` and keep compiling.
 - The `RemoveModifiers` transformation now keeps a line that contains only
   `@@` unchanged.
 - The `RemoveModifiers` transformation now removes `$frame` and

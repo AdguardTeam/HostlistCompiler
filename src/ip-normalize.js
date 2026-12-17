@@ -117,7 +117,15 @@ function processIpRule(ruleText) {
         return { action: ACTION.KEEP };
     }
 
-    const ruleProps = ruleUtils.loadAdblockRuleProperties(ruleText);
+    let ruleProps;
+    try {
+        ruleProps = ruleUtils.loadAdblockRuleProperties(ruleText);
+    } catch {
+        // Not an adblock rule, for example a bare `@@`. Pass it through
+        // unchanged, and let the validator remove it.
+        consola.debug(`Not an adblock rule, passing it through unchanged: ${ruleText}`);
+        return { action: ACTION.KEEP };
+    }
     const { pattern } = ruleProps;
 
     // Check for 3-octet subnet patterns (normalize or keep)
