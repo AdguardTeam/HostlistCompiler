@@ -1097,88 +1097,20 @@ describe('stripKnownUrlCredentials', () => {
 
 describe('stripSourceValueCredentials', () => {
     it.each([
-        [
-            'the authority',
-            'https://user:secret@example.org/list.txt',
-            'https://example.org/list.txt',
-        ],
-        [
-            'the path',
-            'https://example.org/dir/user:secret@example.net/missing.txt',
-            'https://example.org/dir/example.net/missing.txt',
-        ],
-        [
-            'the path with a query and a fragment',
-            'https://example.org/dir/user:secret@example.net/missing.txt?x=1#top',
-            'https://example.org/dir/example.net/missing.txt?x=1#top',
-        ],
-        [
-            'the path after a leading space',
-            ' https://example.org/dir/user:secret@example.net/x',
-            ' https://example.org/dir/example.net/x',
-        ],
-        [
-            'the path after a leading tab',
-            '\thttps://example.org/dir/user:secret@example.net/x',
-            '\thttps://example.org/dir/example.net/x',
-        ],
-        [
-            'a local path',
-            '/tmp/dir/user:secret@example.org/list.txt',
-            '/tmp/dir/example.org/list.txt',
-        ],
-        [
-            'a path with a username that contains @',
-            'https://example.org/dir/email@example.com:secret@example.net/x',
-            'https://example.org/dir/example.net/x',
-        ],
-        [
-            'a path with a backslash separator',
-            'https://host\\dir\\user:secret@host\\file',
-            'https://host\\dir\\host\\file',
-        ],
-        [
-            'a path after a single slash',
-            'https:/host/dir/user:secret@host/file',
-            'https:/host/dir/host/file',
-        ],
-        [
-            'a path after a single slash and a file scheme',
-            'file:/dir/user:secret@host/file',
-            'file:/dir/host/file',
-        ],
-        [
-            'two credentials in one path',
-            'https://example.org/user:a@host/dir/user:b@host/file',
-            'https://example.org/host/dir/host/file',
-        ],
-    ])('removes credentials from %s of a source', (_, source, sanitized) => {
-        expect(utils.stripSourceValueCredentials(source)).toBe(sanitized);
-    });
-
-    it('leaves a scheme-less value for the package pass', () => {
-        expect(utils.stripSourceValueCredentials('user:secret@example.org/list.txt'))
-            .toBe('user:secret@example.org/list.txt');
-    });
-
-    it('keeps a path file name with an at sign but no password', () => {
-        const source = 'https://example.org/dir/user@example.net/list.txt';
-
-        expect(utils.stripSourceValueCredentials(source)).toBe(source);
-    });
-
-    it('scans a long path in linear time when the credential is in the last segment', () => {
-        const longPath = '/x'.repeat(20000);
-        const url = `https://example.org${longPath}/user:secret@example.net/x`;
-        const expected = `https://example.org${longPath}/example.net/x`;
+        ['a question mark before the at sign', 'http:a?@'],
+        ['a question mark after the at sign', 'http:a:1?@?'],
+        ['a fragment after the at sign', 'http:a:1?@#'],
+    ])('scans repeated prefixes with %s in linear time', (_, chunk) => {
+        const source = `${chunk.repeat(8000)}x`;
         const start = process.hrtime.bigint();
 
-        const sanitized = utils.stripSourceValueCredentials(url);
+        const sanitized = utils.stripSourceValueCredentials(source);
 
         const elapsedMs = Number(process.hrtime.bigint() - start) / 1e6;
-        expect(sanitized).toBe(expected);
-        // The previous whole-remainder scan was quadratic: this input took
-        // about 30 seconds, so a generous bound still catches a regression.
+        expect(sanitized).toBe(source);
+        // The previous strict prefix scans were quadratic: the shapes with a
+        // question mark or fragment after the at sign took more than 1.5
+        // seconds, so a generous bound still catches a regression.
         expect(elapsedMs).toBeLessThan(1000);
     });
 });
@@ -1539,6 +1471,37 @@ describe('sanitizeConfigurationForLog', () => {
         // it.
         expect(dump).toContain('"homepage": "https://commons.wikimedia.org/wiki/File:Logo@2x.png"');
         expect(dump).toContain('"source": "https://commons.wikimedia.org/wiki/2x.png"');
+    });
+
+    it('keeps File:Logo@2x.png unchanged in a homepage', () => {
+        const configuration = {
+            homepage: 'https://commons.wikimedia.org/wiki/File:Logo@2x.png',
+            sources: [{ source: 'test/resources/rules.txt' }],
+        };
+
+        const sanitized = utils.sanitizeConfigurationForLog(configuration, stripSourceCredentials);
+
+        expect(sanitized.homepage).toBe('https://commons.wikimedia.org/wiki/File:Logo@2x.png');
+    });
+
+    it.each([
+        [
+            'a dotted username and a password that starts with #',
+            'https://first.last:#Secret1@example.org/list.txt',
+        ],
+        [
+            'an email-style username and a password that starts with ?',
+            'https://user@example.com:?Secret1@example.org/list.txt',
+        ],
+    ])('sanitizes a source with %s in a rendered configuration', (_, source) => {
+        const configuration = {
+            sources: [{ source }],
+        };
+
+        const dump = JSON.stringify(utils.sanitizeConfigurationForLog(configuration, stripSourceCredentials), 0, 4);
+
+        expect(dump).toContain('"source": "https://example.org/list.txt"');
+        expect(dump).not.toContain('Secret1');
     });
 
     it('sanitizes a scheme-less source in a rendered configuration', () => {

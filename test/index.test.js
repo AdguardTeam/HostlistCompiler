@@ -169,6 +169,18 @@ describe('Hostlist compiler', () => {
         scope.done();
     });
 
+    it('keeps File:Logo@2x.png unchanged in the homepage header', async () => {
+        const homepage = 'https://commons.wikimedia.org/wiki/File:Logo@2x.png';
+        const list = await compile({
+            name: 'Test filter',
+            homepage,
+            sources: [{ source: 'test/resources/rules.txt' }],
+        });
+        const header = list.slice(0, 10).join('\n');
+
+        expect(header).toContain(`! Homepage: ${homepage}`);
+    });
+
     it('does not expose scheme-less source credentials in the source header', async () => {
         mock({
             'user:secret@rules.txt': '||example.org',

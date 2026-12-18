@@ -2,21 +2,22 @@ const path = require('path');
 const {
     FiltersDownloader,
     redactErrorCredentials,
+    stripKnownUrlCredentials: stripPackageKnownUrlCredentials,
 } = require('@adguard/filters-downloader');
-const {
-    stripErrorCredentials,
-    stripSourceValueCredentials,
-} = require('./utils');
+const { stripErrorCredentials, stripSourceValueCredentials } = require('./utils');
 
 /**
  * Removes credentials from a value that must be a download source.
  *
- * The local strict parser scans the authority and the path of an absolute URL.
- * The downloader's known-URL pass then covers a scheme-less value and a
- * password that starts with whitespace. Both passes are needed: the local one
- * keeps its handling of leading whitespace and a path segment, and the package
- * one recognizes a value whose password a text-only pass would mistake for
- * prose.
+ * The local strict parser scans the authority and the path of an absolute URL
+ * first. The package known-URL parser then covers a scheme-less value and a
+ * password that starts with whitespace. If an `@` remains, the package string
+ * redaction pass covers leak-safe malformed forms, for example a dotted or
+ * email-style username whose password starts with `?` or `#`. All three
+ * passes are needed: the local one handles a username with whitespace,
+ * username-only protocol-relative userinfo, and repeated prefixes in linear
+ * time, and the package passes recognize values whose password a text-only
+ * pass would mistake for prose.
  *
  * @param {String} source - URL or local file path of the source.
  * @returns {String} the source without credentials.
@@ -24,14 +25,20 @@ const {
 function stripSourceCredentials(source) {
     const sanitized = stripSourceValueCredentials(source);
 
-    // The package pass is only needed while an `@` remains. Once the local
-    // pass has removed every `@`, no credential is left, and the package pass
-    // would be quadratic on a long path.
+    // The package passes are only needed while an `@` remains. Once the
+    // local pass has removed every `@`, no credential is left, and the
+    // package pass would be quadratic on a long repeated prefix.
     if (typeof sanitized !== 'string' || !sanitized.includes('@')) {
         return sanitized;
     }
 
-    return redactErrorCredentials(sanitized, source);
+    const packageSanitized = stripPackageKnownUrlCredentials(sanitized);
+
+    if (typeof packageSanitized !== 'string' || !packageSanitized.includes('@')) {
+        return packageSanitized;
+    }
+
+    return redactErrorCredentials(packageSanitized, source);
 }
 
 /**

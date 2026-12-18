@@ -648,6 +648,62 @@ function findUrlStart(text, from) {
 }
 
 /**
+ * Checks that the text after an at sign looks like the host and the rest of
+ * a URL. The check tells malformed userinfo from an at sign in a query or a
+ * fragment.
+ *
+ * The host can be followed by a path, a query, a fragment, or the end of the
+ * value. A single-label host in these forms is ambiguous with an at sign in
+ * the query or fragment of a valid URL whose host has no dot, for example
+ * `https://fileserver:?token=a@b`. A credential leak in a published list is
+ * worse than a wrong host in a display message, so the ambiguous form is
+ * treated as userinfo.
+ *
+ * @param {String} text - the string being scanned.
+ * @param {Number} at - index of the at sign.
+ * @param {{ authorityEnds: Array<Number>, nextTerminators: Array<Number>,
+ * nextColons: Array<Number>, nextDots: Array<Number> }} scan - lookup tables
+ * built by `buildAuthorityScan()`.
+ * @returns {Boolean} true if the text after the at sign looks like a URL.
+ */
+function hasUrlTailAfterAt(text, at, scan) {
+    const tailStart = at + 1;
+    const tailEnd = scan.nextTerminators[tailStart];
+
+    if (tailStart >= tailEnd) {
+        return false;
+    }
+
+    const authorityEnd = scan.authorityEnds[tailStart];
+    const tailLimit = Math.min(authorityEnd, tailEnd);
+
+    // Matches `/^[^/\\?#:]*[.:]/i` without copying the tail. A dot or colon
+    // before the first delimiter makes the tail look like the rest of a URL.
+    if (Math.min(scan.nextColons[tailStart], scan.nextDots[tailStart]) < tailLimit) {
+        return true;
+    }
+
+    // Matches `/^localhost(?=[/\\?#])/i`.
+    if (tailStart + 9 < tailEnd
+        && text.slice(tailStart, tailStart + 9).toLowerCase() === 'localhost') {
+        const nextChar = text[tailStart + 9];
+
+        if (nextChar === '/' || nextChar === '\\' || nextChar === '?' || nextChar === '#') {
+            return true;
+        }
+    }
+
+    // Matches `/^[^/\\?#:.]+(?:[/\\?#]|$)/`. The first delimiter above did
+    // not match a dot or colon, so a non-empty run before it is a
+    // single-label host.
+    if (authorityEnd < tailEnd) {
+        return authorityEnd > tailStart;
+    }
+
+    return true;
+}
+
+/**
  * Builds the lookup tables used by the authority scan, so a long string with
  * many URL starts is scanned in linear time. `authorityEnds[i]` is the first
  * `/`, `\`, `?`, or `#` at or after `i`, `atPositions` holds the sorted
@@ -655,14 +711,20 @@ function findUrlStart(text, from) {
  * or angle bracket at or after `i`, `nextNonWhitespace[i]` is the first
  * non-whitespace character at or after `i`, `nextSpaces[i]` is the first
  * whitespace character at or after `i`, `nextPathSeparators[i]` is the first
- * `/` or `\` at or after `i`, and `previousSpaces[i]` is the last whitespace
- * character before `i`.
+ * `/` or `\` at or after `i`, `nextColons[i]`, `nextDots[i]`,
+ * `nextOpenBrackets[i]`, and `nextCloseBrackets[i]` are the first matching
+ * character at or after `i`, `previousSpaces[i]` is the last whitespace
+ * character before `i`, and `previousUrlTailAt[i]` is the last at sign before
+ * `i` whose tail looks like the rest of a URL, or -1 if there is none.
  *
  * @param {String} text - the string being scanned.
  * @returns {{ authorityEnds: Array<Number>, atPositions: Array<Number>,
  * nextTerminators: Array<Number>, nextNonWhitespace: Array<Number>,
  * nextSpaces: Array<Number>, nextPathSeparators: Array<Number>,
- * previousSpaces: Array<Number> }} the lookup tables.
+ * nextColons: Array<Number>, nextDots: Array<Number>,
+ * nextOpenBrackets: Array<Number>, nextCloseBrackets: Array<Number>,
+ * previousSpaces: Array<Number>, previousUrlTailAt: Array<Number> }} the
+ * lookup tables.
  */
 function buildAuthorityScan(text) {
     const authorityEnds = new Array(text.length + 1);
@@ -670,12 +732,20 @@ function buildAuthorityScan(text) {
     const nextNonWhitespace = new Array(text.length + 1);
     const nextSpaces = new Array(text.length + 1);
     const nextPathSeparators = new Array(text.length + 1);
+    const nextColons = new Array(text.length + 1);
+    const nextDots = new Array(text.length + 1);
+    const nextOpenBrackets = new Array(text.length + 1);
+    const nextCloseBrackets = new Array(text.length + 1);
     const previousSpaces = new Array(text.length + 1);
     authorityEnds[text.length] = text.length;
     nextTerminators[text.length] = text.length;
     nextNonWhitespace[text.length] = text.length;
     nextSpaces[text.length] = text.length;
     nextPathSeparators[text.length] = text.length;
+    nextColons[text.length] = text.length;
+    nextDots[text.length] = text.length;
+    nextOpenBrackets[text.length] = text.length;
+    nextCloseBrackets[text.length] = text.length;
     previousSpaces[0] = -1;
 
     for (let i = text.length - 1; i >= 0; i -= 1) {
@@ -685,6 +755,10 @@ function buildAuthorityScan(text) {
         nextNonWhitespace[i] = /\s/.test(char) ? nextNonWhitespace[i + 1] : i;
         nextSpaces[i] = /\s/.test(char) ? i : nextSpaces[i + 1];
         nextPathSeparators[i] = char === '/' || char === '\\' ? i : nextPathSeparators[i + 1];
+        nextColons[i] = char === ':' ? i : nextColons[i + 1];
+        nextDots[i] = char === '.' ? i : nextDots[i + 1];
+        nextOpenBrackets[i] = char === '[' ? i : nextOpenBrackets[i + 1];
+        nextCloseBrackets[i] = char === ']' ? i : nextCloseBrackets[i + 1];
     }
 
     for (let i = 0; i < text.length; i += 1) {
@@ -698,15 +772,32 @@ function buildAuthorityScan(text) {
         }
     }
 
-    return {
+    const scan = {
         authorityEnds,
         atPositions,
         nextTerminators,
         nextNonWhitespace,
         nextSpaces,
         nextPathSeparators,
+        nextColons,
+        nextDots,
+        nextOpenBrackets,
+        nextCloseBrackets,
         previousSpaces,
     };
+
+    // Precompute the last at sign with a URL-like tail, so the malformed
+    // userinfo scan does not walk every later at sign for each URL start.
+    const previousUrlTailAt = new Array(text.length + 1);
+    previousUrlTailAt[0] = -1;
+    for (let i = 0; i < text.length; i += 1) {
+        previousUrlTailAt[i + 1] = text[i] === '@' && hasUrlTailAfterAt(text, i, scan)
+            ? i
+            : previousUrlTailAt[i];
+    }
+    scan.previousUrlTailAt = previousUrlTailAt;
+
+    return scan;
 }
 
 /**
@@ -780,60 +871,46 @@ function findValueUserinfoEnd(text, firstUserinfoEnd, authorityEnd, scan) {
 }
 
 /**
- * Checks that the text after an at sign looks like the host and the rest of
- * a URL. The check tells malformed userinfo from an at sign in a query or a
- * fragment.
+ * Finds the first colon that is not inside brackets in a part of the text.
  *
- * The host can be followed by a path, a query, a fragment, or the end of the
- * value. A single-label host in these forms is ambiguous with an at sign in
- * the query or fragment of a valid URL whose host has no dot, for example
- * `https://fileserver:?token=a@b`. A credential leak in a published list is
- * worse than a wrong host in a display message, so the ambiguous form is
- * treated as userinfo.
+ * The bracket state is relative to `start`, like `indexOfPasswordColon()` uses
+ * for a slice that starts there. The lookup tables skip a bracket group, so a
+ * long text with many URL starts does not rescan the same group for each
+ * start.
  *
- * @param {String} text - the string being scanned.
- * @param {Number} at - index of the at sign.
- * @param {{ nextTerminators: Array<Number> }} scan - lookup tables built by
+ * @param {{ nextColons: Array<Number>, nextOpenBrackets: Array<Number>,
+ * nextCloseBrackets: Array<Number> }} scan - lookup tables built by
  * `buildAuthorityScan()`.
- * @returns {Boolean} true if the text after the at sign looks like a URL.
+ * @param {Number} start - index to start the search at.
+ * @param {Number} end - index to stop the search at.
+ * @returns {Number} the index of the colon, or -1.
  */
-function hasUrlTailAfterAt(text, at, scan) {
-    const tail = text.slice(at + 1, scan.nextTerminators[at + 1]);
+function findPasswordColonInRange(scan, start, end) {
+    let position = start;
 
-    return /^[^/\\?#:]*[.:]/i.test(tail)
-        || /^localhost(?=[/\\?#])/i.test(tail)
-        || /^[^/\\?#:.]+(?:[/\\?#]|$)/.test(tail);
-}
+    while (position < end) {
+        const colon = scan.nextColons[position];
 
-/**
- * Checks that the text before an at sign is malformed userinfo whose password
- * contains `?` or `#`.
- *
- * A dotted part before the colon is a host with a port, and `localhost` or an
- * IPv6 literal is a host, so these values are not userinfo. The password colon
- * must come before the first `?`, `#`, or whitespace.
- *
- * @param {String} userinfo - the text between the URL prefix and the at sign.
- * @returns {Boolean} true if the text looks like malformed userinfo.
- */
-function isMalformedStrictUserinfo(userinfo) {
-    const separatorIndex = indexOfPasswordColon(userinfo);
+        if (colon >= end) {
+            return -1;
+        }
 
-    if (separatorIndex === -1) {
-        return false;
+        const openBracket = scan.nextOpenBrackets[position];
+
+        if (openBracket >= colon) {
+            return colon;
+        }
+
+        const closeBracket = scan.nextCloseBrackets[openBracket];
+
+        if (closeBracket >= end) {
+            return -1;
+        }
+
+        position = closeBracket + 1;
     }
 
-    const ambiguousIndex = userinfo.search(/[?#\s]/);
-
-    if (ambiguousIndex !== -1 && separatorIndex > ambiguousIndex) {
-        return false;
-    }
-
-    const username = userinfo.slice(0, separatorIndex);
-
-    return !username.includes('.')
-        && username.toLowerCase() !== 'localhost'
-        && !username.startsWith('[');
+    return -1;
 }
 
 /**
@@ -848,17 +925,17 @@ function isMalformedStrictUserinfo(userinfo) {
  * A port followed by a path keeps a valid URL with an at sign in the query
  * unchanged, for example `https://myhost:8080/path?email=user@example.com`.
  *
- * The search is bounded by the first value terminator and the first path
- * separator after the authority end and starts from that bound, so a long
- * string with many at signs is scanned once per value instead of once per at
- * sign. The path bound matches the library parser, which stops the malformed
- * userinfo match at a `/` or `\`.
+ * The checks on the part before the at sign run once per URL start, and the
+ * last at sign with a URL-like tail is precomputed for every position, so a
+ * repeated prefix with many at signs stays linear.
  *
  * @param {String} text - the string being scanned.
  * @param {Number} start - index right after the URL prefix.
- * @param {{ atPositions: Array<Number>, nextTerminators: Array<Number>,
- * nextPathSeparators: Array<Number> }} scan - lookup tables built by
- * `buildAuthorityScan()`.
+ * @param {{ nextTerminators: Array<Number>, nextSpaces: Array<Number>,
+ * nextPathSeparators: Array<Number>, nextDots: Array<Number>,
+ * nextColons: Array<Number>, nextOpenBrackets: Array<Number>,
+ * nextCloseBrackets: Array<Number>, previousUrlTailAt: Array<Number> }} scan -
+ * lookup tables built by `buildAuthorityScan()`.
  * @param {Number} authorityEnd - index where the authority ends.
  * @returns {Number} the index of the at sign, or -1.
  */
@@ -873,22 +950,40 @@ function findMalformedStrictUserinfoEnd(text, start, scan, authorityEnd) {
         scan.nextPathSeparators[authorityEnd],
         text.length,
     );
-    const lastAt = _.sortedLastIndex(scan.atPositions, limit - 1) - 1;
 
-    for (let i = lastAt; i >= 0; i -= 1) {
-        const at = scan.atPositions[i];
-
-        if (at < start) {
-            break;
-        }
-
-        if (hasUrlTailAfterAt(text, at, scan)
-            && isMalformedStrictUserinfo(text.slice(start, at))) {
-            return at;
-        }
+    if (start >= limit) {
+        return -1;
     }
 
-    return -1;
+    const authorityChar = text[authorityEnd];
+    const firstQuestionOrHash = authorityChar === '?' || authorityChar === '#'
+        ? authorityEnd
+        : text.length;
+    const firstAmbiguous = Math.min(scan.nextSpaces[start], firstQuestionOrHash);
+    const ambiguousIndex = firstAmbiguous < limit ? firstAmbiguous : -1;
+    const colonLimit = ambiguousIndex === -1 ? limit : ambiguousIndex;
+    const separatorIndex = findPasswordColonInRange(scan, start, colonLimit);
+
+    if (separatorIndex === -1) {
+        return -1;
+    }
+
+    // The username cannot contain a dot, cannot be `localhost`, and cannot
+    // start with an IPv6 bracket.
+    if (scan.nextDots[start] < separatorIndex) {
+        return -1;
+    }
+
+    const usernameLength = separatorIndex - start;
+    if ((usernameLength === 9
+            && text.slice(start, separatorIndex).toLowerCase() === 'localhost')
+        || text[start] === '[') {
+        return -1;
+    }
+
+    const at = scan.previousUrlTailAt[limit];
+
+    return at > separatorIndex ? at : -1;
 }
 
 /**
@@ -1145,13 +1240,17 @@ function stripKnownUrlCredentials(url) {
  * Removes credentials from the authority and the path of a value that must be
  * a download source.
  *
- * This is the local part of `stripSourceCredentials()` in `src/download.js`.
- * It scans the authority and the path of an absolute URL, including a path
- * that uses a backslash or a single slash after the scheme. The download layer
- * adds the package pass, which covers a scheme-less value and a password that
- * starts with whitespace, for example `user: pa ss@example.org/filter.txt`.
- * The package has an internal known-URL parser but does not export it; remove
- * this copy when it does.
+ * This is the local pre-pass of `stripSourceCredentials()` in
+ * `src/download.js`. It scans the authority and the path of an absolute URL,
+ * including a path that uses a backslash or a single slash after the scheme,
+ * and a protocol-relative URL with username-only userinfo. The download layer
+ * then calls the package known-URL parser when an `@` remains, because that
+ * parser covers a scheme-less value and a password that starts with
+ * whitespace, for example `user: pa ss@example.org/filter.txt`.
+ *
+ * The local pre-pass runs first because it is linear. The package parser can
+ * leave part of a username that contains whitespace, and it is quadratic on
+ * some repeated prefixes.
  *
  * @param {String} source - URL or local file path of the source.
  * @returns {String} the source without the credentials that the local parser

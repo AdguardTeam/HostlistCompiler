@@ -53,6 +53,31 @@ describe('Download', () => {
             'example.org/list.txt',
         ],
         [
+            'a username and a password that start with whitespace',
+            'https://John Smith: secret@example.org/list.txt',
+            'https://example.org/list.txt',
+        ],
+        [
+            'a path with a username that contains whitespace',
+            'https://example.org/dir/John Smith:secret@example.net/x',
+            'https://example.org/dir/example.net/x',
+        ],
+        [
+            'a protocol-relative source with username-only userinfo',
+            '//user@example.org/list.txt',
+            '//example.org/list.txt',
+        ],
+        [
+            'a dotted username and a password that starts with #',
+            'https://first.last:#Secret1@example.org/list.txt',
+            'https://example.org/list.txt',
+        ],
+        [
+            'an email-style username and a password that starts with ?',
+            'https://user@example.com:?Secret1@example.org/list.txt',
+            'https://example.org/list.txt',
+        ],
+        [
             'a path with a username that contains @',
             'https://example.org/dir/email@example.com:secret@example.net/x',
             'https://example.org/dir/example.net/x',
@@ -82,6 +107,62 @@ describe('Download', () => {
         expect(stripSourceCredentials(source)).toBe(source);
     });
 
+    it('removes credentials from a scheme-less source', () => {
+        expect(stripSourceCredentials('user:secret@example.org/list.txt'))
+            .toBe('example.org/list.txt');
+    });
+
+    it('removes credentials from a credential-shaped path segment of a source', () => {
+        expect(stripSourceCredentials('https://commons.wikimedia.org/wiki/File:Logo@2x.png'))
+            .toBe('https://commons.wikimedia.org/wiki/2x.png');
+    });
+
+    it('scans a long path in linear time when the credential is in the last segment', () => {
+        const longPath = '/x'.repeat(20000);
+        const url = `https://example.org${longPath}/user:secret@example.net/x`;
+        const expected = `https://example.org${longPath}/example.net/x`;
+        const start = process.hrtime.bigint();
+
+        const sanitized = stripSourceCredentials(url);
+
+        const elapsedMs = Number(process.hrtime.bigint() - start) / 1e6;
+        expect(sanitized).toBe(expected);
+        // The previous whole-remainder scan was quadratic: this input took
+        // about 30 seconds, so a generous bound still catches a regression.
+        expect(elapsedMs).toBeLessThan(1000);
+    });
+
+    it('scans repeated prefixes in linear time', () => {
+        const source = `${'http:a:1?@'.repeat(20000)}x`;
+        const start = process.hrtime.bigint();
+
+        const sanitized = stripSourceCredentials(source);
+
+        const elapsedMs = Number(process.hrtime.bigint() - start) / 1e6;
+        expect(sanitized).toBe('http:x');
+        // The package parser alone is quadratic on this input and took about
+        // six seconds, so a generous bound still catches a regression.
+        expect(elapsedMs).toBeLessThan(1000);
+    });
+
+    it.each([
+        ['a question mark before the at sign', 'http:a?@', 'x'],
+        ['a question mark after the at sign', 'http:a:1?@?', '?x'],
+        ['a fragment after the at sign', 'http:a:1?@#', '#x'],
+    ])('scans repeated prefixes with %s in linear time', (_, chunk, expected) => {
+        const source = `${chunk.repeat(8000)}x`;
+        const start = process.hrtime.bigint();
+
+        const sanitized = stripSourceCredentials(source);
+
+        const elapsedMs = Number(process.hrtime.bigint() - start) / 1e6;
+        expect(sanitized).toBe(expected);
+        // The local pre-pass alone was quadratic on the shapes with a question
+        // mark or fragment after the at sign, so a generous bound still catches
+        // a regression.
+        expect(elapsedMs).toBeLessThan(1000);
+    });
+
     it('redacts path credentials from an error for a source with leading whitespace', async () => {
         mock({});
 
@@ -92,6 +173,31 @@ describe('Download', () => {
         expect(error.message).not.toContain('secret');
         expect(error.path).not.toContain('secret');
         expect(error.stack).not.toContain('secret');
+    });
+
+    it('redacts credentials from an error for a source with a leading-whitespace password', async () => {
+        mock({});
+
+        const error = await download('user: secret@example.invalid/list.txt')
+            .catch((ex) => ex);
+
+        expect(error.message).toContain('example.invalid/list.txt');
+        expect(error.message).not.toContain('secret');
+        expect(error.stack).not.toContain('secret');
+        expect(String(error.cause && (error.cause.message || error.cause))).not.toContain('secret');
+    });
+
+    it('redacts a username with whitespace from a source error', async () => {
+        mock({});
+
+        const error = await download('https://John Smith: secret@example.invalid/list.txt')
+            .catch((ex) => ex);
+
+        expect(error.message).toContain('https://example.invalid/list.txt');
+        expect(error.message).not.toContain('John');
+        expect(error.message).not.toContain('secret');
+        expect(error.stack).not.toContain('secret');
+        expect(String(error.cause && (error.cause.message || error.cause))).not.toContain('secret');
     });
 
     it.each([
